@@ -1,21 +1,30 @@
 namespace Shoppky.Models
 {
+    /// <summary>A tech gadget listed on the site.</summary>
     public class Product
     {
         public int Id { get; set; }
-        public string Asin { get; set; } = string.Empty;
-        public string Title { get; set; } = string.Empty;
+        public string Name { get; set; } = string.Empty;
         public string? Brand { get; set; }
+        public string Category { get; set; } = string.Empty;
+
+        /// <summary>One-line pitch shown on cards and in meta descriptions.</summary>
+        public string? Summary { get; set; }
         public string? Description { get; set; }
-        public decimal Price { get; set; }
-        public string Currency { get; set; } = "INR";
-        public string? Url { get; set; }
-        public string? AffiliateUrl { get; set; }
         public string? ImageUrl { get; set; }
+
+        /// <summary>Average rating, 0–5.</summary>
         public decimal Rating { get; set; }
         public int ReviewCount { get; set; }
-        public string Category { get; set; } = string.Empty;
-        public DateTime LastSyncedAt { get; set; } = DateTime.UtcNow;
-        public bool InStock { get; set; } = true;
+
+        /// <summary>Unpublished gadgets are visible only in the admin panel.</summary>
+        public bool IsPublished { get; set; } = true;
+        public bool IsFeatured { get; set; }
+
+        public DateTime CreatedAt { get; set; } = DateTime.UtcNow;
+        public DateTime UpdatedAt { get; set; } = DateTime.UtcNow;
+
+        public List<ProductSpec> Specs { get; set; } = new();
+        public List<Offer> Offers { get; set; } = new();
     }
 }

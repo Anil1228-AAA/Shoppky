@@ -1,0 +1,164 @@
+using Shoppky.Models;
+using Shoppky.Services;
+
+namespace Shoppky.ViewModels
+{
+    /// <summary>Summary of a gadget for cards and lists, with its lowest in-stock price.</summary>
+    public class GadgetCard
+    {
+        public int Id { get; set; }
+        public string Name { get; set; } = string.Empty;
+        public string? Brand { get; set; }
+        public string Category { get; set; } = string.Empty;
+        public string? Summary { get; set; }
+        public string? ImageUrl { get; set; }
+        public decimal Rating { get; set; }
+        public int ReviewCount { get; set; }
+        public DateTime CreatedAt { get; set; }
+
+        /// <summary>Lowest in-stock price across active stores; null when no store has it in stock.</summary>
+        public decimal? BestPrice { get; set; }
+
+        /// <summary>Number of active stores listing this gadget.</summary>
+        public int StoreCount { get; set; }
+
+        public string Slug => Services.Slug.From(Name);
+    }
+
+    public static class CatalogSort
+    {
+        public const string Popular = "popular";
+        public const string PriceLow = "price-asc";
+        public const string PriceHigh = "price-desc";
+        public const string Rating = "rating";
+        public const string Newest = "newest";
+
+        public static readonly IReadOnlyList<(string Value, string Label)> All = new[]
+        {
+            (Popular, "Most popular"),
+            (PriceLow, "Price: low to high"),
+            (PriceHigh, "Price: high to low"),
+            (Rating, "Top rated"),
+            (Newest, "Newest"),
+        };
+
+        public static string Normalize(string? sort) =>
+            All.Any(s => s.Value == sort) ? sort! : Popular;
+    }
+
+    /// <summary>Query-string parameters of the gadget catalog.</summary>
+    public class CatalogQuery
+    {
+        public string? Q { get; set; }
+        public string? Category { get; set; }
+        public string? Brand { get; set; }
+        public decimal? MinPrice { get; set; }
+        public decimal? MaxPrice { get; set; }
+        public string? Sort { get; set; }
+        public int Page { get; set; } = 1;
+
+        /// <summary>Trims input and clamps values into a safe range.</summary>
+        public CatalogQuery Normalize()
+        {
+            Q = Trim(Q, 100);
+            Category = Trim(Category, 100);
+            Brand = Trim(Brand, 100);
+            if (MinPrice < 0) MinPrice = null;
+            if (MaxPrice < 0) MaxPrice = null;
+            if (MinPrice.HasValue && MaxPrice.HasValue && MinPrice > MaxPrice)
+                (MinPrice, MaxPrice) = (MaxPrice, MinPrice);
+            Sort = CatalogSort.Normalize(Sort);
+            if (Page < 1) Page = 1;
+            return this;
+        }
+
+        public bool HasFilters =>
+            Q != null || Category != null || Brand != null || MinPrice.HasValue || MaxPrice.HasValue;
+
+        /// <summary>Route values for building links that keep the current filters.</summary>
+        public Dictionary<string, string?> ToRouteValues(int? page = null)
+        {
+            var values = new Dictionary<string, string?>();
+            if (Q != null) values["q"] = Q;
+            if (Category != null) values["category"] = Category;
+            if (Brand != null) values["brand"] = Brand;
+            if (MinPrice.HasValue) values["minPrice"] = MinPrice.Value.ToString(System.Globalization.CultureInfo.InvariantCulture);
+            if (MaxPrice.HasValue) values["maxPrice"] = MaxPrice.Value.ToString(System.Globalization.CultureInfo.InvariantCulture);
+            if (Sort != null && Sort != CatalogSort.Popular) values["sort"] = Sort;
+            var p = page ?? Page;
+            if (p > 1) values["page"] = p.ToString(System.Globalization.CultureInfo.InvariantCulture);
+            return values;
+        }
+
+        private static string? Trim(string? value, int max)
+        {
+            value = value?.Trim();
+            if (string.IsNullOrEmpty(value)) return null;
+            return value.Length > max ? value[..max] : value;
+        }
+    }
+
+    public class PagedResult<T>
+    {
+        public IReadOnlyList<T> Items { get; init; } = Array.Empty<T>();
+        public int Page { get; init; }
+        public int PageSize { get; init; }
+        public int TotalCount { get; init; }
+        public int TotalPages => PageSize == 0 ? 0 : (int)Math.Ceiling(TotalCount / (double)PageSize);
+    }
+
+    public record FacetCount(string Name, int Count);
+
+    public class CatalogViewModel
+    {
+        public CatalogQuery Query { get; init; } = new();
+        public PagedResult<GadgetCard> Results { get; init; } = new();
+        public IReadOnlyList<FacetCount> Categories { get; init; } = Array.Empty<FacetCount>();
+        public IReadOnlyList<FacetCount> Brands { get; init; } = Array.Empty<FacetCount>();
+        public IReadOnlyList<int> CompareIds { get; init; } = Array.Empty<int>();
+    }
+
+    public class HomeViewModel
+    {
+        public IReadOnlyList<GadgetCard> Featured { get; init; } = Array.Empty<GadgetCard>();
+        public IReadOnlyList<GadgetCard> Latest { get; init; } = Array.Empty<GadgetCard>();
+        public IReadOnlyList<FacetCount> Categories { get; init; } = Array.Empty<FacetCount>();
+        public IReadOnlyList<int> CompareIds { get; init; } = Array.Empty<int>();
+    }
+
+    public record SpecGroup(string Name, IReadOnlyList<ProductSpec> Specs);
+
+    public class GadgetDetailViewModel
+    {
+        public Product Product { get; init; } = null!;
+
+        /// <summary>Offers from active stores: in stock first, cheapest first.</summary>
+        public IReadOnlyList<Offer> Offers { get; init; } = Array.Empty<Offer>();
+        public IReadOnlyList<SpecGroup> SpecGroups { get; init; } = Array.Empty<SpecGroup>();
+        public IReadOnlyList<GadgetCard> Related { get; init; } = Array.Empty<GadgetCard>();
+        public IReadOnlyList<int> CompareIds { get; init; } = Array.Empty<int>();
+
+        public Offer? BestOffer => Offers.FirstOrDefault(o => o.InStock);
+        public string Slug => Services.Slug.From(Product.Name);
+        public bool InCompare => CompareIds.Contains(Product.Id);
+    }
+
+    public class CompareRow
+    {
+        public string Group { get; init; } = string.Empty;
+        public string Name { get; init; } = string.Empty;
+
+        /// <summary>One value per compared product, in column order; null when that product lacks the spec.</summary>
+        public IReadOnlyList<string?> Values { get; init; } = Array.Empty<string?>();
+        public bool Differs => Values.Distinct(StringComparer.OrdinalIgnoreCase).Count() > 1;
+    }
+
+    public class CompareViewModel
+    {
+        public IReadOnlyList<Product> Products { get; init; } = Array.Empty<Product>();
+
+        /// <summary>Best in-stock offer per product, in column order.</summary>
+        public IReadOnlyList<Offer?> BestOffers { get; init; } = Array.Empty<Offer?>();
+        public IReadOnlyList<CompareRow> Rows { get; init; } = Array.Empty<CompareRow>();
+    }
+}

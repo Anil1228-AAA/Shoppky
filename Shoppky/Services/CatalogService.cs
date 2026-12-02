@@ -1,0 +1,222 @@
+using Microsoft.EntityFrameworkCore;
+using Shoppky.Data;
+using Shoppky.Models;
+using Shoppky.ViewModels;
+
+namespace Shoppky.Services
+{
+    /// <summary>Read-side queries for the public site. Only published gadgets and active stores are visible.</summary>
+    public class CatalogService
+    {
+        public const int PageSize = 12;
+        private const int MaxSearchTerms = 5;
+
+        private readonly ShoppkyDbContext _db;
+
+        public CatalogService(ShoppkyDbContext db)
+        {
+            _db = db;
+        }
+
+        private IQueryable<Product> Published => _db.Products.AsNoTracking().Where(p => p.IsPublished);
+
+        private static IQueryable<GadgetCard> ToCards(IQueryable<Product> products) =>
+            products.Select(p => new GadgetCard
+            {
+                Id = p.Id,
+                Name = p.Name,
+                Brand = p.Brand,
+                Category = p.Category,
+                Summary = p.Summary,
+                ImageUrl = p.ImageUrl,
+                Rating = p.Rating,
+                ReviewCount = p.ReviewCount,
+                CreatedAt = p.CreatedAt,
+                BestPrice = p.Offers.Where(o => o.InStock && o.Store!.IsActive).Min(o => (decimal?)o.Price),
+                StoreCount = p.Offers.Count(o => o.Store!.IsActive),
+            });
+
+        public async Task<CatalogViewModel> SearchAsync(CatalogQuery query, IReadOnlyList<int> compareIds, CancellationToken ct = default)
+        {
+            query.Normalize();
+            var products = Published;
+
+            if (query.Q != null)
+            {
+                foreach (var term in query.Q.Split(' ', StringSplitOptions.RemoveEmptyEntries).Take(MaxSearchTerms))
+                {
+                    products = products.Where(p =>
+                        p.Name.Contains(term)
+                        || (p.Brand != null && p.Brand.Contains(term))
+                        || p.Category.Contains(term)
+                        || (p.Summary != null && p.Summary.Contains(term)));
+                }
+            }
+            if (query.Category != null)
+                products = products.Where(p => p.Category == query.Category);
+            if (query.Brand != null)
+                products = products.Where(p => p.Brand == query.Brand);
+
+            var cards = ToCards(products);
+            if (query.MinPrice.HasValue)
+                cards = cards.Where(c => c.BestPrice >= query.MinPrice);
+            if (query.MaxPrice.HasValue)
+                cards = cards.Where(c => c.BestPrice <= query.MaxPrice);
+
+            cards = query.Sort switch
+            {
+                // Gadgets without an in-stock price go last when sorting by price.
+                CatalogSort.PriceLow => cards.OrderBy(c => c.BestPrice == null).ThenBy(c => c.BestPrice).ThenBy(c => c.Id),
+                CatalogSort.PriceHigh => cards.OrderBy(c => c.BestPrice == null).ThenByDescending(c => c.BestPrice).ThenBy(c => c.Id),
+                CatalogSort.Rating => cards.OrderByDescending(c => c.Rating).ThenByDescending(c => c.ReviewCount).ThenBy(c => c.Id),
+                CatalogSort.Newest => cards.OrderByDescending(c => c.CreatedAt).ThenByDescending(c => c.Id),
+                _ => cards.OrderByDescending(c => c.ReviewCount).ThenByDescending(c => c.Rating).ThenBy(c => c.Id),
+            };
+
+            var total = await cards.CountAsync(ct);
+            var totalPages = Math.Max(1, (int)Math.Ceiling(total / (double)PageSize));
+            if (query.Page > totalPages)
+                query.Page = totalPages;
+
+            var items = await cards.Skip((query.Page - 1) * PageSize).Take(PageSize).ToListAsync(ct);
+
+            return new CatalogViewModel
+            {
+                Query = query,
+                Results = new PagedResult<GadgetCard> { Items = items, Page = query.Page, PageSize = PageSize, TotalCount = total },
+                Categories = await GetCategoriesAsync(ct),
+                Brands = await GetBrandsAsync(ct),
+                CompareIds = compareIds,
+            };
+        }
+
+        public async Task<IReadOnlyList<FacetCount>> GetCategoriesAsync(CancellationToken ct = default) =>
+            await Published
+                .GroupBy(p => p.Category)
+                .Select(g => new FacetCount(g.Key, g.Count()))
+                .OrderBy(f => f.Name)
+                .ToListAsync(ct);
+
+        public async Task<IReadOnlyList<FacetCount>> GetBrandsAsync(CancellationToken ct = default) =>
+            await Published
+                .Where(p => p.Brand != null)
+                .GroupBy(p => p.Brand!)
+                .Select(g => new FacetCount(g.Key, g.Count()))
+                .OrderBy(f => f.Name)
+                .ToListAsync(ct);
+
+        public async Task<HomeViewModel> GetHomeAsync(IReadOnlyList<int> compareIds, CancellationToken ct = default)
+        {
+            var featured = await ToCards(Published.Where(p => p.IsFeatured))
+                .OrderByDescending(c => c.ReviewCount).ThenBy(c => c.Id)
+                .Take(8).ToListAsync(ct);
+
+            var latest = await ToCards(Published)
+                .OrderByDescending(c => c.CreatedAt).ThenByDescending(c => c.Id)
+                .Take(8).ToListAsync(ct);
+
+            return new HomeViewModel
+            {
+                Featured = featured,
+                Latest = latest,
+                Categories = await GetCategoriesAsync(ct),
+                CompareIds = compareIds,
+            };
+        }
+
+        /// <param name="includeUnpublished">True for signed-in admins previewing a draft.</param>
+        public async Task<GadgetDetailViewModel?> GetDetailAsync(int id, IReadOnlyList<int> compareIds, bool includeUnpublished, CancellationToken ct = default)
+        {
+            var product = await _db.Products.AsNoTracking()
+                .AsSplitQuery()
+                .Include(p => p.Specs)
+                .Include(p => p.Offers.Where(o => o.Store!.IsActive)).ThenInclude(o => o.Store)
+                .FirstOrDefaultAsync(p => p.Id == id && (includeUnpublished || p.IsPublished), ct);
+
+            if (product == null)
+                return null;
+
+            var related = await ToCards(Published.Where(p => p.Category == product.Category && p.Id != product.Id))
+                .OrderByDescending(c => c.Rating).ThenByDescending(c => c.ReviewCount)
+                .Take(4).ToListAsync(ct);
+
+            return new GadgetDetailViewModel
+            {
+                Product = product,
+                Offers = SortOffers(product.Offers),
+                SpecGroups = GroupSpecs(product.Specs),
+                Related = related,
+                CompareIds = compareIds,
+            };
+        }
+
+        public async Task<CompareViewModel> GetCompareAsync(IReadOnlyList<int> ids, CancellationToken ct = default)
+        {
+            if (ids.Count == 0)
+                return new CompareViewModel();
+
+            var loaded = await _db.Products.AsNoTracking()
+                .AsSplitQuery()
+                .Include(p => p.Specs)
+                .Include(p => p.Offers.Where(o => o.Store!.IsActive)).ThenInclude(o => o.Store)
+                .Where(p => p.IsPublished && ids.Contains(p.Id))
+                .ToListAsync(ct);
+
+            // Keep the order in which the visitor added them.
+            var products = ids.Select(id => loaded.FirstOrDefault(p => p.Id == id)).OfType<Product>().ToList();
+
+            return new CompareViewModel
+            {
+                Products = products,
+                BestOffers = products.Select(p => SortOffers(p.Offers).FirstOrDefault(o => o.InStock)).ToList(),
+                Rows = BuildCompareRows(products),
+            };
+        }
+
+        /// <summary>Ids from the compare cookie that still exist and are published.</summary>
+        public async Task<List<int>> FilterExistingAsync(IReadOnlyList<int> ids, CancellationToken ct = default)
+        {
+            if (ids.Count == 0)
+                return new List<int>();
+            var existing = await Published.Where(p => ids.Contains(p.Id)).Select(p => p.Id).ToListAsync(ct);
+            return ids.Where(existing.Contains).ToList();
+        }
+
+        public static IReadOnlyList<Offer> SortOffers(IEnumerable<Offer> offers) =>
+            offers.OrderByDescending(o => o.InStock).ThenBy(o => o.Price).ThenBy(o => o.Store?.Name).ToList();
+
+        public static IReadOnlyList<SpecGroup> GroupSpecs(IEnumerable<ProductSpec> specs) =>
+            specs.OrderBy(s => s.SortOrder)
+                .GroupBy(s => s.Group, StringComparer.OrdinalIgnoreCase)
+                .Select(g => new SpecGroup(g.First().Group, g.ToList()))
+                .ToList();
+
+        /// <summary>
+        /// One row per distinct (group, name) across all products, in first-seen order,
+        /// so specs line up even when products list them differently.
+        /// </summary>
+        public static IReadOnlyList<CompareRow> BuildCompareRows(IReadOnlyList<Product> products)
+        {
+            var keys = new List<(string Group, string Name)>();
+            var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            foreach (var spec in products.SelectMany(p => p.Specs.OrderBy(s => s.SortOrder)))
+            {
+                if (seen.Add(spec.Group + "\u001f" + spec.Name))
+                    keys.Add((spec.Group, spec.Name));
+            }
+
+            return keys
+                .GroupBy(k => k.Group, StringComparer.OrdinalIgnoreCase)
+                .SelectMany(g => g)
+                .Select(k => new CompareRow
+                {
+                    Group = k.Group,
+                    Name = k.Name,
+                    Values = products.Select(p => p.Specs.FirstOrDefault(s =>
+                        string.Equals(s.Group, k.Group, StringComparison.OrdinalIgnoreCase)
+                        && string.Equals(s.Name, k.Name, StringComparison.OrdinalIgnoreCase))?.Value).ToList(),
+                })
+                .ToList();
+        }
+    }
+}

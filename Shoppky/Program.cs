@@ -1,53 +1,150 @@
-using Shoppky.Data;
+using System.Globalization;
+using System.Threading.RateLimiting;
+using Microsoft.AspNetCore.Authentication.Cookies;
+using Microsoft.AspNetCore.DataProtection;
+using Microsoft.AspNetCore.HttpOverrides;
+using Microsoft.AspNetCore.Localization;
+using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
+using Shoppky.Data;
+using Shoppky.Infrastructure;
+using Shoppky.Services;
 
 var builder = WebApplication.CreateBuilder(args);
 
-// Add services to the container.
-builder.Services.AddControllersWithViews();
+// ---------- Configuration ----------
+builder.Services.Configure<SiteOptions>(builder.Configuration.GetSection(SiteOptions.Section));
+builder.Services.Configure<DatabaseOptions>(builder.Configuration.GetSection(DatabaseOptions.Section));
+builder.Services.Configure<SeedAdminOptions>(builder.Configuration.GetSection(SeedAdminOptions.Section));
 
-// Add DbContext
+// ---------- Data ----------
+var connectionString = builder.Configuration.GetConnectionString("DefaultConnection");
+if (string.IsNullOrWhiteSpace(connectionString))
+    throw new InvalidOperationException("Connection string 'DefaultConnection' is not configured. Set ConnectionStrings__DefaultConnection.");
+
 builder.Services.AddDbContext<ShoppkyDbContext>(options =>
-    options.UseSqlServer(builder.Configuration.GetConnectionString("DefaultConnection")));
+    options.UseSqlServer(connectionString, sql => sql.EnableRetryOnFailure()));
 
-// Add Session
-builder.Services.AddSession(options =>
+// Keys that encrypt auth and antiforgery cookies live in the database, so sign-ins survive
+// restarts and work when the site runs on more than one server.
+builder.Services.AddDataProtection()
+    .SetApplicationName("Shoppky")
+    .PersistKeysToDbContext<ShoppkyDbContext>();
+
+// ---------- App services ----------
+builder.Services.AddScoped<CatalogService>();
+builder.Services.AddScoped<DbInitializer>();
+builder.Services.AddSingleton<AdminPasswordHasher>();
+builder.Services.AddSingleton<PriceFormatter>();
+
+// ---------- Authentication (admin panel only) ----------
+builder.Services.AddAuthentication(CookieAuthenticationDefaults.AuthenticationScheme)
+    .AddCookie(options =>
+    {
+        options.Cookie.Name = "shoppky_admin";
+        options.Cookie.HttpOnly = true;
+        options.Cookie.SameSite = SameSiteMode.Strict;
+        options.Cookie.SecurePolicy = builder.Environment.IsDevelopment()
+            ? CookieSecurePolicy.SameAsRequest
+            : CookieSecurePolicy.Always;
+        options.LoginPath = "/admin/login";
+        options.LogoutPath = "/admin/logout";
+        options.AccessDeniedPath = "/admin/login";
+        options.ExpireTimeSpan = TimeSpan.FromHours(8);
+        options.SlidingExpiration = true;
+        options.Events.OnValidatePrincipal = AdminAuth.ValidatePrincipalAsync;
+    });
+builder.Services.AddAuthorization();
+
+// ---------- MVC ----------
+builder.Services.AddControllersWithViews(options =>
 {
-    options.IdleTimeout = TimeSpan.FromDays(7);
-    options.Cookie.HttpOnly = true;
-    options.Cookie.IsEssential = true;
+    // Every unsafe (POST/PUT/DELETE) request must carry an antiforgery token.
+    options.Filters.Add(new AutoValidateAntiforgeryTokenAttribute());
 });
+builder.Services.AddAntiforgery(options =>
+{
+    options.HeaderName = "RequestVerificationToken";
+    options.Cookie.Name = "shoppky_af";
+    options.Cookie.SecurePolicy = builder.Environment.IsDevelopment()
+        ? CookieSecurePolicy.SameAsRequest
+        : CookieSecurePolicy.Always;
+});
+builder.Services.AddRouting(options => options.LowercaseUrls = true);
+
+// ---------- Rate limiting: slow down password guessing ----------
+builder.Services.AddRateLimiter(options =>
+{
+    options.RejectionStatusCode = StatusCodes.Status429TooManyRequests;
+    options.AddPolicy(AdminAuth.LoginRateLimitPolicy, context =>
+        RateLimitPartition.GetFixedWindowLimiter(
+            context.Connection.RemoteIpAddress?.ToString() ?? "unknown",
+            _ => new FixedWindowRateLimiterOptions { PermitLimit = 10, Window = TimeSpan.FromMinutes(5), QueueLimit = 0 }));
+});
+
+// ---------- Health ----------
+builder.Services.AddHealthChecks().AddDbContextCheck<ShoppkyDbContext>("database");
+
+// ---------- Reverse proxy ----------
+// When hosted behind nginx, a load balancer or a container ingress, set ReverseProxy__Enabled=true
+// so the app sees the real client IP and scheme (needed for HTTPS redirects and rate limiting).
+var behindProxy = builder.Configuration.GetValue<bool>("ReverseProxy:Enabled");
+if (behindProxy)
+{
+    builder.Services.Configure<ForwardedHeadersOptions>(options =>
+    {
+        options.ForwardedHeaders = ForwardedHeaders.XForwardedFor | ForwardedHeaders.XForwardedProto;
+        options.KnownIPNetworks.Clear();
+        options.KnownProxies.Clear();
+    });
+}
 
 var app = builder.Build();
 
-// Configure the HTTP request pipeline.
-if (!app.Environment.IsDevelopment())
+// ---------- Pipeline ----------
+if (behindProxy)
+    app.UseForwardedHeaders();
+
+if (app.Environment.IsDevelopment())
 {
-    app.UseExceptionHandler("/Home/Error");
-    // The default HSTS value is 30 days. You may want to change this for production scenarios, see https://aka.ms/aspnetcore-hsts.
+    app.UseDeveloperExceptionPage();
+}
+else
+{
+    app.UseExceptionHandler("/error/500");
     app.UseHsts();
 }
 
+app.UseStatusCodePagesWithReExecute("/error/{0}");
+app.UseMiddleware<SecurityHeadersMiddleware>();
 app.UseHttpsRedirection();
-app.UseStaticFiles();
-app.UseRouting();
 
-app.UseSession();
+var culture = CultureInfo.GetCultureInfo(app.Services.GetRequiredService<Microsoft.Extensions.Options.IOptions<SiteOptions>>().Value.Culture);
+app.UseRequestLocalization(new RequestLocalizationOptions
+{
+    // One fixed culture: prices and decimal form input always use the site's format.
+    DefaultRequestCulture = new RequestCulture(culture),
+    SupportedCultures = new[] { culture },
+    SupportedUICultures = new[] { culture },
+    RequestCultureProviders = new List<IRequestCultureProvider>(),
+});
+
+app.UseRouting();
+app.UseRateLimiter();
+app.UseAuthentication();
 app.UseAuthorization();
 
 app.MapStaticAssets();
-
-app.MapControllerRoute(
-    name: "default",
-    pattern: "{controller=Home}/{action=Index}/{id?}")
+app.MapHealthChecks("/healthz");
+app.MapControllers() // every action declares its own route ([HttpGet("...")])
     .WithStaticAssets();
 
-// Apply migrations and seed the default admin + sample products
 using (var scope = app.Services.CreateScope())
 {
-    var db = scope.ServiceProvider.GetRequiredService<ShoppkyDbContext>();
-    db.Database.Migrate();
-    DbSeeder.SeedAdminUser(db);
+    await scope.ServiceProvider.GetRequiredService<DbInitializer>().InitializeAsync();
 }
 
 app.Run();
+
+/// <summary>Exposed for integration tests (WebApplicationFactory).</summary>
+public partial class Program { }
