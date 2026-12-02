@@ -1,0 +1,158 @@
+@model IEnumerable<Shoppky.Models.Product>
+
+@{
+    ViewData["Title"] = "Manage Products";
+}
+
+<div class="container-fluid mt-5">
+    <!-- Header -->
+    <div class="d-flex justify-content-between align-items-center mb-4">
+        <h2>Manage Products</h2>
+        <a href="@Url.Action("AddProduct", "Admin")" class="btn btn-success">
+            <i class="bi bi-plus"></i> Add New Product
+        </a>
+    </div>
+
+    <!-- Success Message -->
+    @if (TempData["SuccessMessage"] != null)
+    {
+        <div class="alert alert-success alert-dismissible fade show" role="alert">
+            @TempData["SuccessMessage"]
+            <button type="button" class="btn-close" data-bs-dismiss="alert"></button>
+        </div>
+    }
+
+    <!-- Search Bar -->
+    <div class="card mb-4">
+        <div class="card-body">
+            <form method="get" action="@Url.Action("Products", "Admin")">
+                <div class="input-group">
+                    <input type="text" name="searchTerm" class="form-control" placeholder="Search by title or ASIN..." value="@ViewBag.SearchTerm">
+                    <button class="btn btn-primary" type="submit">Search</button>
+                    <a href="@Url.Action("Products", "Admin")" class="btn btn-secondary">Clear</a>
+                </div>
+            </form>
+        </div>
+    </div>
+
+    <!-- Products Table -->
+    <div class="table-responsive">
+        <table class="table table-hover table-striped">
+            <thead class="table-dark">
+                <tr>
+                    <th>ASIN</th>
+                    <th>Title</th>
+                    <th>Price</th>
+                    <th>Category</th>
+                    <th>Stock</th>
+                    <th>Rating</th>
+                    <th>Last Updated</th>
+                    <th>Actions</th>
+                </tr>
+            </thead>
+            <tbody>
+                @if (Model.Any())
+                {
+                    @foreach (var product in Model)
+                    {
+                        <tr>
+                            <td><code>@product.Asin</code></td>
+                            <td>
+                                <strong>@product.Title</strong>
+                                @if (product.Brand != null)
+                                {
+                                    <br><small class="text-muted">@product.Brand</small>
+                                }
+                            </td>
+                            <td>@product.Price.ToString("C", System.Globalization.CultureInfo.GetCultureInfo("en-IN"))</td>
+                            <td>@product.Category</td>
+                            <td>
+                                @if (product.InStock)
+                                {
+                                    <span class="badge bg-success">In Stock</span>
+                                }
+                                else
+                                {
+                                    <span class="badge bg-danger">Out of Stock</span>
+                                }
+                            </td>
+                            <td>
+                                @if (product.Rating > 0)
+                                {
+                                    <span class="badge bg-warning">@product.Rating ⭐ (@product.ReviewCount)</span>
+                                }
+                                else
+                                {
+                                    <span class="text-muted">—</span>
+                                }
+                            </td>
+                            <td>@product.LastSyncedAt.ToString("g")</td>
+                            <td>
+                                <a href="@Url.Action("EditProduct", "Admin", new { id = product.Id })" class="btn btn-sm btn-warning">
+                                    <i class="bi bi-pencil"></i> Edit
+                                </a>
+                                <form method="post" action="@Url.Action("DeleteProduct", "Admin")" style="display: inline;" onsubmit="return confirm('Are you sure?');">
+                                    @Html.AntiForgeryToken()
+                                    <input type="hidden" name="id" value="@product.Id">
+                                    <button type="submit" class="btn btn-sm btn-danger">
+                                        <i class="bi bi-trash"></i> Delete
+                                    </button>
+                                </form>
+                            </td>
+                        </tr>
+                    }
+                }
+                else
+                {
+                    <tr>
+                        <td colspan="8" class="text-center text-muted">No products found.</td>
+                    </tr>
+                }
+            </tbody>
+        </table>
+    </div>
+
+    <!-- Pagination -->
+    @if ((int)ViewBag.TotalPages > 1)
+    {
+        <nav aria-label="Page navigation">
+            <ul class="pagination justify-content-center">
+                @if ((int)ViewBag.CurrentPage > 1)
+                {
+                    <li class="page-item">
+                        <a class="page-link" href="@Url.Action("Products", "Admin", new { page = 1, searchTerm = ViewBag.SearchTerm })">First</a>
+                    </li>
+                    <li class="page-item">
+                        <a class="page-link" href="@Url.Action("Products", "Admin", new { page = (int)ViewBag.CurrentPage - 1, searchTerm = ViewBag.SearchTerm })">Previous</a>
+                    </li>
+                }
+
+                @for (int i = 1; i <= (int)ViewBag.TotalPages; i++)
+                {
+                    if (i == (int)ViewBag.CurrentPage)
+                    {
+                        <li class="page-item active">
+                            <span class="page-link">@i</span>
+                        </li>
+                    }
+                    else
+                    {
+                        <li class="page-item">
+                            <a class="page-link" href="@Url.Action("Products", "Admin", new { page = i, searchTerm = ViewBag.SearchTerm })">@i</a>
+                        </li>
+                    }
+                }
+
+                @if ((int)ViewBag.CurrentPage < (int)ViewBag.TotalPages)
+                {
+                    <li class="page-item">
+                        <a class="page-link" href="@Url.Action("Products", "Admin", new { page = (int)ViewBag.CurrentPage + 1, searchTerm = ViewBag.SearchTerm })">Next</a>
+                    </li>
+                    <li class="page-item">
+                        <a class="page-link" href="@Url.Action("Products", "Admin", new { page = (int)ViewBag.TotalPages, searchTerm = ViewBag.SearchTerm })">Last</a>
+                    </li>
+                }
+            </ul>
+        </nav>
+    }
+</div>
