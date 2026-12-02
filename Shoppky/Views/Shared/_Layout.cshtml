@@ -1,70 +1,93 @@
 ﻿@{
-    // Initial cart badge count from the session cart (see HomeController.SaveCart).
-    var cartCount = 0;
-    var cartJson = Context.Session.GetString("ShoppingCart");
-    if (!string.IsNullOrEmpty(cartJson))
-    {
-        try
-        {
-            cartCount = System.Text.Json.JsonSerializer.Deserialize<List<Shoppky.Models.CartItem>>(cartJson)?.Sum(i => i.Quantity) ?? 0;
-        }
-        catch (System.Text.Json.JsonException) { }
-    }
+    var site = SiteConfig.Value;
+    var compareCount = CompareList.Read(Context.Request).Count;
+    var title = ViewData["Title"] as string;
+    var fullTitle = string.IsNullOrEmpty(title) ? $"{site.Name}: {site.Tagline}" : $"{title} | {site.Name}";
+    var description = ViewData["Description"] as string ?? site.Tagline;
+    var canonical = ViewData["Canonical"] as string;
+    var robots = ViewData["Robots"] as string;
+    var ogImage = ViewData["OgImage"] as string;
+    var path = Context.Request.Path.Value ?? "/";
 }
 <!DOCTYPE html>
 <html lang="en">
 <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>@ViewData["Title"] - Shoppky</title>
-    <script type="importmap"></script>
+    <title>@fullTitle</title>
+    <meta name="description" content="@description" />
+    @if (canonical != null)
+    {
+        <link rel="canonical" href="@canonical" />
+    }
+    @if (robots != null)
+    {
+        <meta name="robots" content="@robots" />
+    }
+    <meta property="og:site_name" content="@site.Name" />
+    <meta property="og:title" content="@(title ?? site.Name)" />
+    <meta property="og:description" content="@description" />
+    @if (ogImage != null)
+    {
+        <meta property="og:image" content="@ogImage" />
+    }
+    <link rel="icon" href="~/favicon.ico" />
     <link rel="stylesheet" href="~/lib/bootstrap/dist/css/bootstrap.min.css" />
     <link rel="stylesheet" href="~/css/site.css" asp-append-version="true" />
-    <link rel="stylesheet" href="~/Shoppky.styles.css" asp-append-version="true" />
+    @await RenderSectionAsync("Head", required: false)
 </head>
 <body>
+    <a class="visually-hidden-focusable skip-link" href="#main">Skip to content</a>
     <header>
-        <nav class="navbar navbar-expand-sm navbar-toggleable-sm navbar-light bg-white border-bottom box-shadow mb-3">
-            <div class="container-fluid">
-                <a class="navbar-brand" asp-area="" asp-controller="Home" asp-action="Index">Shoppky</a>
-                <button class="navbar-toggler" type="button" data-bs-toggle="collapse" data-bs-target=".navbar-collapse" aria-controls="navbarSupportedContent"
-                        aria-expanded="false" aria-label="Toggle navigation">
+        <nav class="navbar navbar-expand-lg site-nav">
+            <div class="container">
+                <a class="navbar-brand fw-bold" href="/">@site.Name</a>
+                <button class="navbar-toggler" type="button" data-bs-toggle="collapse" data-bs-target="#mainNav"
+                        aria-controls="mainNav" aria-expanded="false" aria-label="Toggle navigation">
                     <span class="navbar-toggler-icon"></span>
                 </button>
-                <div class="navbar-collapse collapse d-sm-inline-flex justify-content-between">
-                    <ul class="navbar-nav flex-grow-1">
+                <div class="collapse navbar-collapse" id="mainNav">
+                    <ul class="navbar-nav me-auto">
                         <li class="nav-item">
-                            <a class="nav-link text-dark" asp-area="" asp-controller="Home" asp-action="Index">Home</a>
+                            <a class="nav-link @(path.StartsWith("/gadgets") ? "active" : null)" asp-controller="Gadgets" asp-action="Index">All gadgets</a>
                         </li>
                         <li class="nav-item">
-                            <a class="nav-link text-dark" asp-area="" asp-controller="Home" asp-action="Products">Shop</a>
-                        </li>
-                        <li class="nav-item">
-                            <a class="nav-link text-dark" asp-area="" asp-controller="Home" asp-action="Cart">
-                                <i class="bi bi-cart3"></i> Cart
-                                <span class="badge bg-danger" id="cart-badge" style="display: @(cartCount > 0 ? "inline-block" : "none");">@cartCount</span>
+                            <a class="nav-link @(path.StartsWith("/compare") ? "active" : null)" asp-controller="Compare" asp-action="Index">
+                                Compare
+                                <span class="badge rounded-pill text-bg-primary" id="compare-count" data-count="@compareCount" hidden="@(compareCount == 0)">@compareCount</span>
                             </a>
                         </li>
-                        <li class="nav-item">
-                            <a class="nav-link text-dark" asp-area="" asp-controller="Home" asp-action="Privacy">Privacy</a>
-                        </li>
                     </ul>
+                    <form class="d-flex nav-search" role="search" method="get" asp-controller="Gadgets" asp-action="Index">
+                        <label class="visually-hidden" for="nav-q">Search gadgets</label>
+                        <input class="form-control" type="search" id="nav-q" name="q" placeholder="Search phones, laptops…" maxlength="100" value="@Context.Request.Query["q"]" />
+                        <button class="btn btn-primary ms-2" type="submit">Search</button>
+                    </form>
                 </div>
             </div>
         </nav>
     </header>
-    <div class="container">
-        <main role="main" class="pb-3">
-            @RenderBody()
-        </main>
-    </div>
 
-    <footer class="border-top footer text-muted">
+    <main id="main" class="container py-4">
+        <partial name="_StatusMessages" />
+        @RenderBody()
+    </main>
+
+    <footer class="site-footer">
         <div class="container">
-            &copy; 2026 - Shoppky - <a asp-area="" asp-controller="Home" asp-action="Privacy">Privacy</a>
+            <p class="mb-2">
+                <strong>Affiliate disclosure:</strong> @site.Name may earn a commission when you buy through links on this site,
+                at no extra cost to you. Prices and availability change often. Check the store's page before you buy.
+            </p>
+            <p class="mb-0">
+                &copy; @DateTime.UtcNow.Year @site.Name ·
+                <a asp-controller="Home" asp-action="Privacy">Privacy</a>
+            </p>
         </div>
     </footer>
-    <script src="~/lib/jquery/dist/jquery.min.js"></script>
+
+    <div id="toast-area" class="toast-area" role="status" aria-live="polite"></div>
+
     <script src="~/lib/bootstrap/dist/js/bootstrap.bundle.min.js"></script>
     <script src="~/js/site.js" asp-append-version="true"></script>
     @await RenderSectionAsync("Scripts", required: false)

@@ -1,0 +1,15 @@
+﻿@model (int Id, bool InCompare, string Size)
+@{
+    var returnUrl = Context.Request.Path + Context.Request.QueryString;
+}
+@* Works without JavaScript (POST + redirect); site.js upgrades it to an in-place toggle. *@
+<form method="post" asp-antiforgery="true" class="js-compare d-inline"
+      action="@Url.Action(Model.InCompare ? "Remove" : "Add", "Compare")"
+      data-add-url="@Url.Action("Add", "Compare")" data-remove-url="@Url.Action("Remove", "Compare")">
+    <input type="hidden" name="id" value="@Model.Id" />
+    <input type="hidden" name="returnUrl" value="@returnUrl" />
+    <button type="submit" class="btn @(Model.InCompare ? "btn-secondary" : "btn-outline-secondary") @Model.Size"
+            aria-pressed="@(Model.InCompare ? "true" : "false")">
+        @(Model.InCompare ? "✓ In compare" : "+ Compare")
+    </button>
+</form>

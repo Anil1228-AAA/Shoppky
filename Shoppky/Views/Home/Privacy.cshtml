@@ -1,6 +1,34 @@
 ﻿@{
-    ViewData["Title"] = "Privacy Policy";
+    ViewData["Title"] = "Privacy";
+    var site = SiteConfig.Value.Name;
 }
-<h1>@ViewData["Title"]</h1>
+<article class="prose">
+    <h1 class="h3 mb-4">Privacy and affiliate disclosure</h1>
 
-<p>Use this page to detail your site's privacy policy.</p>
+    <h2 class="h5">What we store</h2>
+    <p>@site has no visitor accounts and does not collect personal information. We set these cookies:</p>
+    <ul>
+        <li><strong>@CompareList.CookieName</strong>: the gadgets you added to Compare (up to @CompareList.MaxItems product numbers), kept for 30 days.</li>
+        <li><strong>shoppky_af</strong>: a security token that protects forms on this site from cross-site request forgery.</li>
+        <li><strong>.AspNetCore.Mvc.CookieTempDataProvider</strong>: a short-lived cookie that carries a one-time message (such as "Added to compare") to the next page.</li>
+    </ul>
+    <p>These cookies are needed for the site to work and are not used for advertising or tracking.</p>
+
+    <h2 class="h5">Links to stores</h2>
+    <p>
+        When you click <em>Buy</em>, we count the click (without identifying you) and send you to the store's website.
+        That store's own privacy policy then applies.
+    </p>
+
+    <h2 class="h5">Affiliate disclosure</h2>
+    <p>
+        Some links to stores are affiliate links: if you buy after clicking one, @site may earn a commission at no
+        extra cost to you. Commissions never affect the order in which prices are shown. Offers are always sorted by price.
+    </p>
+
+    <h2 class="h5">Prices</h2>
+    <p>
+        Prices and stock are checked periodically and can change at any time. The price on the store's website at the
+        time of purchase is the one that applies.
+    </p>
+</article>

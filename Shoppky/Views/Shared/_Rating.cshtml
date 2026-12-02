@@ -1,0 +1,14 @@
+@model (decimal Rating, int ReviewCount)
+@if (Model.ReviewCount > 0)
+{
+    var full = (int)Math.Round(Model.Rating, MidpointRounding.AwayFromZero);
+    <span class="rating" aria-label="Rated @Model.Rating.ToString("0.0") out of 5 from @Model.ReviewCount.ToString("N0") reviews">
+        <span class="stars" aria-hidden="true">@(new string('★', full))@(new string('☆', 5 - full))</span>
+        <span class="rating-value">@Model.Rating.ToString("0.0")</span>
+        <span class="text-muted">(@Model.ReviewCount.ToString("N0"))</span>
+    </span>
+}
+else
+{
+    <span class="text-muted small">No ratings yet</span>
+}

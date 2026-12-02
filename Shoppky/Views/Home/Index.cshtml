@@ -1,160 +1,84 @@
-﻿@{
-    ViewData["Title"] = "Home Page";
+﻿@model HomeViewModel
+@{
+    ViewData["CompareIds"] = Model.CompareIds;
+    ViewData["Canonical"] = (SiteConfig.Value.BaseUrl?.TrimEnd('/') ?? $"{Context.Request.Scheme}://{Context.Request.Host}") + "/";
 }
 
-<!-- Hero Section -->
-<div style="background: linear-gradient(135deg, #667eea 0%, #764ba2 100%); color: white; padding: 80px 0; margin-bottom: 50px;">
-    <div class="container">
-        <div class="row align-items-center">
-            <div class="col-lg-6">
-                <h1 class="display-4 fw-bold mb-4">Welcome to Shoppky</h1>
-                <p class="lead mb-4">
-                    Discover amazing products from Amazon with exclusive affiliate links. 
-                    Find the best deals on electronics, office equipment, and more!
-                </p>
-                <div class="d-flex gap-3">
-                    <a href="@Url.Action("Products")" class="btn btn-light btn-lg">
-                        Start Shopping
-                    </a>
-                    <a href="#featured" class="btn btn-outline-light btn-lg">
-                        View Featured
-                    </a>
-                </div>
-            </div>
-            <div class="col-lg-6">
-                <div style="background: rgba(255,255,255,0.1); padding: 40px; border-radius: 10px;">
-                    <img src="https://via.placeholder.com/400x300?text=Welcome+to+Shoppky" alt="Welcome" class="img-fluid rounded" />
-                </div>
-            </div>
-        </div>
-    </div>
-</div>
+<section class="hero">
+    <h1 class="display-6 fw-bold">Find the right gadget at the best price</h1>
+    <p class="lead mb-4">Compare specifications side by side and see what every store charges, in one place.</p>
+    <form class="hero-search" role="search" method="get" asp-controller="Gadgets" asp-action="Index">
+        <label class="visually-hidden" for="hero-q">Search gadgets</label>
+        <input class="form-control form-control-lg" type="search" id="hero-q" name="q" placeholder="Try “noise cancelling” or “Pixel”" maxlength="100" />
+        <button class="btn btn-light btn-lg" type="submit">Search</button>
+    </form>
+    @if (Model.Categories.Count > 0)
+    {
+        <nav class="category-chips mt-4" aria-label="Categories">
+            @foreach (var c in Model.Categories)
+            {
+                <a class="chip" asp-controller="Gadgets" asp-action="Index" asp-route-category="@c.Name">@c.Name <span>@c.Count</span></a>
+            }
+        </nav>
+    }
+</section>
 
-<!-- Features Section -->
-<div class="container mb-5">
-    <h2 class="text-center mb-5">Why Shop with Shoppky?</h2>
+@if (Model.Featured.Count > 0)
+{
+    <section class="mb-5" aria-labelledby="featured-heading">
+        <div class="d-flex justify-content-between align-items-baseline mb-3">
+            <h2 id="featured-heading" class="h4 mb-0">Featured gadgets</h2>
+            <a asp-controller="Gadgets" asp-action="Index">See all</a>
+        </div>
+        <div class="row row-cols-1 row-cols-sm-2 row-cols-lg-4 g-3">
+            @foreach (var card in Model.Featured)
+            {
+                <div class="col"><partial name="_GadgetCard" model="card" /></div>
+            }
+        </div>
+    </section>
+}
+
+@if (Model.Latest.Count > 0)
+{
+    <section class="mb-5" aria-labelledby="latest-heading">
+        <div class="d-flex justify-content-between align-items-baseline mb-3">
+            <h2 id="latest-heading" class="h4 mb-0">Recently added</h2>
+            <a asp-controller="Gadgets" asp-action="Index" asp-route-sort="@CatalogSort.Newest">See all</a>
+        </div>
+        <div class="row row-cols-1 row-cols-sm-2 row-cols-lg-4 g-3">
+            @foreach (var card in Model.Latest)
+            {
+                <div class="col"><partial name="_GadgetCard" model="card" /></div>
+            }
+        </div>
+    </section>
+}
+else
+{
+    <div class="empty-state">
+        <h2 class="h5">No gadgets yet</h2>
+        <p class="text-muted mb-0">The catalog is empty. Gadgets will appear here once they are added.</p>
+    </div>
+}
+
+<section class="how-it-works" aria-labelledby="how-heading">
+    <h2 id="how-heading" class="h4 mb-4">How @SiteConfig.Value.Name works</h2>
     <div class="row g-4">
         <div class="col-md-4">
-            <div class="card h-100 border-0 shadow-sm">
-                <div class="card-body text-center">
-                    <div style="font-size: 3rem; color: #667eea; margin-bottom: 1rem;">
-                        <i class="bi bi-lightning"></i>
-                    </div>
-                    <h5 class="card-title">Fast & Easy</h5>
-                    <p class="card-text">
-                        Browse and shop for products effortlessly with our intuitive interface.
-                    </p>
-                </div>
-            </div>
+            <div class="step-num">1</div>
+            <h3 class="h6">Find a gadget</h3>
+            <p class="text-muted">Search or filter by category, brand and price.</p>
         </div>
         <div class="col-md-4">
-            <div class="card h-100 border-0 shadow-sm">
-                <div class="card-body text-center">
-                    <div style="font-size: 3rem; color: #667eea; margin-bottom: 1rem;">
-                        <i class="bi bi-shield-check"></i>
-                    </div>
-                    <h5 class="card-title">Trusted Sources</h5>
-                    <p class="card-text">
-                        All products are sourced from Amazon, ensuring quality and reliability.
-                    </p>
-                </div>
-            </div>
+            <div class="step-num">2</div>
+            <h3 class="h6">Compare specs</h3>
+            <p class="text-muted">Add up to @CompareList.MaxItems gadgets and see their specifications side by side.</p>
         </div>
         <div class="col-md-4">
-            <div class="card h-100 border-0 shadow-sm">
-                <div class="card-body text-center">
-                    <div style="font-size: 3rem; color: #667eea; margin-bottom: 1rem;">
-                        <i class="bi bi-gift"></i>
-                    </div>
-                    <h5 class="card-title">Best Deals</h5>
-                    <p class="card-text">
-                        Find the latest offers and discounts on a wide range of products.
-                    </p>
-                </div>
-            </div>
+            <div class="step-num">3</div>
+            <h3 class="h6">Buy where it's cheapest</h3>
+            <p class="text-muted">See the price at every store, then buy directly from the retailer.</p>
         </div>
     </div>
-</div>
-
-<!-- Featured Products Section -->
-<div id="featured" class="bg-light py-5 mb-5">
-    <div class="container">
-        <h2 class="text-center mb-5">Featured Products</h2>
-        <div class="row g-4">
-            <div class="col-md-6 col-lg-3">
-                <div class="card h-100 product-card shadow-sm transition">
-                    <img src="https://via.placeholder.com/300x250?text=Wireless+Headphones" alt="Product" class="card-img-top" style="height: 250px; object-fit: cover;" />
-                    <div class="card-body d-flex flex-column">
-                        <h5 class="card-title">Premium Wireless Headphones</h5>
-                        <p class="card-text text-muted small flex-grow-1">High-quality sound with noise cancellation</p>
-                        <div class="mb-3">
-                            <span class="text-warning">★★★★★</span> (256 reviews)
-                        </div>
-                        <h4 class="text-primary mb-3">₹79.99</h4>
-                        <a href="@Url.Action("Products")" class="btn btn-success btn-sm">View Details</a>
-                    </div>
-                </div>
-            </div>
-            <div class="col-md-6 col-lg-3">
-                <div class="card h-100 product-card shadow-sm transition">
-                    <img src="https://via.placeholder.com/300x250?text=Fast+Charger" alt="Product" class="card-img-top" style="height: 250px; object-fit: cover;" />
-                    <div class="card-body d-flex flex-column">
-                        <h5 class="card-title">USB-C Fast Charger</h5>
-                        <p class="card-text text-muted small flex-grow-1">65W compatible with most devices</p>
-                        <div class="mb-3">
-                            <span class="text-warning">★★★★☆</span> (512 reviews)
-                        </div>
-                        <h4 class="text-primary mb-3">₹49.99</h4>
-                        <a href="@Url.Action("Products")" class="btn btn-success btn-sm">View Details</a>
-                    </div>
-                </div>
-            </div>
-            <div class="col-md-6 col-lg-3">
-                <div class="card h-100 product-card shadow-sm transition">
-                    <img src="https://via.placeholder.com/300x250?text=Laptop+Stand" alt="Product" class="card-img-top" style="height: 250px; object-fit: cover;" />
-                    <div class="card-body d-flex flex-column">
-                        <h5 class="card-title">Adjustable Laptop Stand</h5>
-                        <p class="card-text text-muted small flex-grow-1">Ergonomic design for better posture</p>
-                        <div class="mb-3">
-                            <span class="text-warning">★★★★☆</span> (128 reviews)
-                        </div>
-                        <h4 class="text-primary mb-3">₹34.99</h4>
-                        <a href="@Url.Action("Products")" class="btn btn-success btn-sm">View Details</a>
-                    </div>
-                </div>
-            </div>
-            <div class="col-md-6 col-lg-3">
-                <div class="card h-100 product-card shadow-sm transition">
-                    <img src="https://via.placeholder.com/300x250?text=Mechanical+Keyboard" alt="Product" class="card-img-top" style="height: 250px; object-fit: cover;" />
-                    <div class="card-body d-flex flex-column">
-                        <h5 class="card-title">RGB Mechanical Keyboard</h5>
-                        <p class="card-text text-muted small flex-grow-1">Custom switches with RGB lighting</p>
-                        <div class="mb-3">
-                            <span class="text-warning">★★★★★</span> (384 reviews)
-                        </div>
-                        <h4 class="text-primary mb-3">₹119.99</h4>
-                        <a href="@Url.Action("Products")" class="btn btn-success btn-sm">View Details</a>
-                    </div>
-                </div>
-            </div>
-        </div>
-        <div class="text-center mt-5">
-            <a href="@Url.Action("Products")" class="btn btn-primary btn-lg">
-                View All Products
-            </a>
-        </div>
-    </div>
-</div>
-
-<!-- Call to Action Section -->
-<div style="background: linear-gradient(135deg, #764ba2 0%, #667eea 100%); color: white; padding: 60px 0; margin-top: 50px;">
-    <div class="container text-center">
-        <h2 class="mb-4">Ready to Start Shopping?</h2>
-        <p class="lead mb-4">
-            Explore our extensive catalog of quality products and save with our affiliate links.
-        </p>
-        <a href="@Url.Action("Products")" class="btn btn-light btn-lg">
-            Start Shopping Now
-        </a>
-    </div>
-</div>
+</section>

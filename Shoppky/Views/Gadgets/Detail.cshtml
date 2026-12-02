@@ -1,0 +1,218 @@
+@model GadgetDetailViewModel
+@{
+    var p = Model.Product;
+    var best = Model.BestOffer;
+    var baseUrl = SiteConfig.Value.BaseUrl?.TrimEnd('/') ?? $"{Context.Request.Scheme}://{Context.Request.Host}";
+    var canonical = baseUrl + Url.Action("Detail", "Gadgets", new { id = p.Id, slug = Model.Slug });
+    var placeholder = Url.Content("~/img/placeholder.svg");
+
+    ViewData["Title"] = p.Name;
+    ViewData["Description"] = p.Summary ?? $"{p.Name}: specifications and prices from every store.";
+    ViewData["Canonical"] = canonical;
+    ViewData["OgImage"] = p.ImageUrl;
+    ViewData["CompareIds"] = Model.CompareIds;
+    if (!p.IsPublished)
+    {
+        ViewData["Robots"] = "noindex";
+    }
+
+    var inStock = Model.Offers.Where(o => o.InStock).ToList();
+    var jsonLd = new Dictionary<string, object?>
+    {
+        ["@context"] = "https://schema.org",
+        ["@type"] = "Product",
+        ["name"] = p.Name,
+        ["description"] = p.Summary ?? p.Description,
+        ["image"] = p.ImageUrl,
+        ["url"] = canonical,
+        ["brand"] = p.Brand == null ? null : new Dictionary<string, object> { ["@type"] = "Brand", ["name"] = p.Brand },
+        ["category"] = p.Category,
+    };
+    if (p.ReviewCount > 0)
+    {
+        jsonLd["aggregateRating"] = new Dictionary<string, object> { ["@type"] = "AggregateRating", ["ratingValue"] = p.Rating, ["reviewCount"] = p.ReviewCount };
+    }
+    if (inStock.Count > 0)
+    {
+        jsonLd["offers"] = new Dictionary<string, object>
+        {
+            ["@type"] = "AggregateOffer",
+            ["priceCurrency"] = Prices.CurrencyCode,
+            ["lowPrice"] = inStock.Min(o => o.Price),
+            ["highPrice"] = inStock.Max(o => o.Price),
+            ["offerCount"] = inStock.Count,
+        };
+    }
+}
+@section Head {
+    @* Structured data for search engines. JsonSerializer escapes <, > and & so the JSON can't close the script tag. *@
+    <script type="application/ld+json">@Html.Raw(System.Text.Json.JsonSerializer.Serialize(jsonLd.Where(kv => kv.Value != null).ToDictionary(kv => kv.Key, kv => kv.Value)))</script>
+}
+
+<nav aria-label="breadcrumb">
+    <ol class="breadcrumb small">
+        <li class="breadcrumb-item"><a href="/">Home</a></li>
+        <li class="breadcrumb-item"><a asp-action="Index" asp-route-category="@p.Category">@p.Category</a></li>
+        <li class="breadcrumb-item active" aria-current="page">@p.Name</li>
+    </ol>
+</nav>
+
+@if (!p.IsPublished)
+{
+    <div class="alert alert-warning">This gadget is <strong>not published</strong>. Only signed-in admins can see this page.</div>
+}
+
+<div class="row g-4 mb-5">
+    <div class="col-md-5">
+        <div class="detail-image">
+            <img src="@(p.ImageUrl ?? placeholder)" data-fallback="@placeholder" alt="@p.Name" width="500" height="500" />
+        </div>
+    </div>
+    <div class="col-md-7">
+        <div class="text-muted mb-1">@p.Brand · @p.Category</div>
+        <h1 class="h3">@p.Name</h1>
+        <div class="mb-3"><partial name="_Rating" model="(p.Rating, p.ReviewCount)" /></div>
+        @if (p.Summary != null)
+        {
+            <p class="lead">@p.Summary</p>
+        }
+
+        <div class="best-price-box">
+            @if (best != null)
+            {
+                <div class="small text-muted">Best price</div>
+                <div class="d-flex flex-wrap align-items-baseline gap-2">
+                    <span class="price price-lg">@Prices.Format(best.Price)</span>
+                    @if (best.OriginalPrice > best.Price)
+                    {
+                        <span class="text-muted text-decoration-line-through">@Prices.Format(best.OriginalPrice)</span>
+                        <span class="badge text-bg-success">@Math.Round((1 - best.Price / best.OriginalPrice.Value) * 100)% off</span>
+                    }
+                    <span class="text-muted">at <strong>@best.Store?.Name</strong></span>
+                </div>
+                <div class="d-flex flex-wrap gap-2 mt-3">
+                    <a class="btn btn-success btn-lg" asp-action="Go" asp-route-offerId="@best.Id" target="_blank" rel="sponsored nofollow noopener">
+                        Buy at @best.Store?.Name ↗
+                    </a>
+                    <partial name="_CompareButton" model="(p.Id, Model.InCompare, "btn-lg")" />
+                </div>
+            }
+            else
+            {
+                <p class="mb-2"><strong>Currently out of stock</strong> at all tracked stores.</p>
+                <partial name="_CompareButton" model="(p.Id, Model.InCompare, "")" />
+            }
+        </div>
+    </div>
+</div>
+
+<section class="mb-5" aria-labelledby="prices-heading">
+    <h2 id="prices-heading" class="h4 mb-3">Price comparison</h2>
+    @if (Model.Offers.Count == 0)
+    {
+        <p class="text-muted">No stores are listing this gadget right now.</p>
+    }
+    else
+    {
+        <div class="table-responsive">
+            <table class="table align-middle price-table">
+                <thead>
+                    <tr>
+                        <th scope="col">Store</th>
+                        <th scope="col">Price</th>
+                        <th scope="col" class="d-none d-sm-table-cell">Availability</th>
+                        <th scope="col" class="d-none d-md-table-cell">Price checked</th>
+                        <th scope="col"><span class="visually-hidden">Buy</span></th>
+                    </tr>
+                </thead>
+                <tbody>
+                    @foreach (var o in Model.Offers)
+                    {
+                        var isBest = best != null && o.Id == best.Id;
+                        <tr class="@(isBest ? "best-row" : null) @(o.InStock ? null : "text-muted")">
+                            <th scope="row">
+                                @o.Store?.Name
+                                @if (isBest)
+                                {
+                                    <span class="badge text-bg-success ms-1">Lowest</span>
+                                }
+                            </th>
+                            <td>
+                                <span class="fw-semibold">@Prices.Format(o.Price)</span>
+                                @if (o.OriginalPrice > o.Price)
+                                {
+                                    <span class="small text-muted text-decoration-line-through ms-1">@Prices.Format(o.OriginalPrice)</span>
+                                }
+                                @if (best != null && o.InStock && o.Price > best.Price)
+                                {
+                                    <div class="small text-muted">+@Prices.Format(o.Price - best.Price)</div>
+                                }
+                            </td>
+                            <td class="d-none d-sm-table-cell">@(o.InStock ? "In stock" : "Out of stock")</td>
+                            <td class="d-none d-md-table-cell small text-muted">
+                                <time datetime="@o.LastCheckedAt.ToString("O")">@o.LastCheckedAt.ToString("d MMM yyyy")</time>
+                            </td>
+                            <td class="text-end">
+                                <a class="btn btn-sm @(isBest ? "btn-success" : "btn-outline-primary")" asp-action="Go" asp-route-offerId="@o.Id"
+                                   target="_blank" rel="sponsored nofollow noopener">
+                                    @(o.InStock ? "Buy" : "View") ↗
+                                </a>
+                            </td>
+                        </tr>
+                    }
+                </tbody>
+            </table>
+        </div>
+        <p class="small text-muted">Prices are checked periodically and may have changed. Confirm the final price on the store's website.</p>
+    }
+</section>
+
+@if (Model.SpecGroups.Count > 0)
+{
+    <section class="mb-5" aria-labelledby="specs-heading">
+        <h2 id="specs-heading" class="h4 mb-3">Specifications</h2>
+        <div class="row g-4">
+            @foreach (var group in Model.SpecGroups)
+            {
+                <div class="col-md-6">
+                    <table class="table table-sm spec-table">
+                        <caption class="caption-top fw-semibold text-body">@group.Name</caption>
+                        <tbody>
+                            @foreach (var s in group.Specs)
+                            {
+                                <tr>
+                                    <th scope="row">@s.Name</th>
+                                    <td>@s.Value</td>
+                                </tr>
+                            }
+                        </tbody>
+                    </table>
+                </div>
+            }
+        </div>
+    </section>
+}
+
+@if (!string.IsNullOrWhiteSpace(p.Description) && p.Description != p.Summary)
+{
+    <section class="mb-5 prose" aria-labelledby="about-heading">
+        <h2 id="about-heading" class="h4 mb-3">About this gadget</h2>
+        @foreach (var para in p.Description.Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))
+        {
+            <p>@para</p>
+        }
+    </section>
+}
+
+@if (Model.Related.Count > 0)
+{
+    <section aria-labelledby="related-heading">
+        <h2 id="related-heading" class="h4 mb-3">More in @p.Category</h2>
+        <div class="row row-cols-1 row-cols-sm-2 row-cols-lg-4 g-3">
+            @foreach (var card in Model.Related)
+            {
+                <div class="col"><partial name="_GadgetCard" model="card" /></div>
+            }
+        </div>
+    </section>
+}
