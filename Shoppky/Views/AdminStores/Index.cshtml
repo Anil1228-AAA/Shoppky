@@ -1,0 +1,73 @@
+@model StoresViewModel
+@{
+    ViewData["Title"] = "Stores";
+}
+<h1 class="h3 mb-3">Stores</h1>
+<p class="text-muted">Retailers that gadgets can be bought from. Offers from an inactive store are hidden on the site. A store with offers can't be deleted. Deactivate it instead.</p>
+
+<div class="row g-4">
+    <div class="col-xl-8">
+        @if (Model.Stores.Count == 0)
+        {
+            <div class="empty-state"><p class="mb-0">No stores yet. Add one to start listing prices.</p></div>
+        }
+        @foreach (var item in Model.Stores)
+        {
+            var s = item.Store;
+            <form method="post" asp-action="Update" asp-route-id="@s.Id" class="offer-row">
+                <div class="row g-2 align-items-end">
+                    <div class="col-md-4">
+                        <label class="form-label small" for="name-@s.Id">Name</label>
+                        <input class="form-control form-control-sm" id="name-@s.Id" name="Name" required maxlength="100" value="@s.Name" />
+                    </div>
+                    <div class="col-md-5">
+                        <label class="form-label small" for="web-@s.Id">Website</label>
+                        <input class="form-control form-control-sm" id="web-@s.Id" name="WebsiteUrl" type="url" maxlength="2048" value="@s.WebsiteUrl" />
+                    </div>
+                    <div class="col-md-3">
+                        <div class="form-check mb-1">
+                            <input type="hidden" name="IsActive" value="false" />
+                            <input class="form-check-input" type="checkbox" id="active-@s.Id" name="IsActive" value="true" checked="@s.IsActive" />
+                            <label class="form-check-label small" for="active-@s.Id">Active</label>
+                        </div>
+                        <div class="small text-muted">@item.OfferCount @(item.OfferCount == 1 ? "offer" : "offers")</div>
+                    </div>
+                </div>
+                <div class="d-flex justify-content-end gap-2 mt-2">
+                    <button type="submit" class="btn btn-sm btn-primary">Save</button>
+                    @if (item.OfferCount == 0)
+                    {
+                        <button type="submit" class="btn btn-sm btn-outline-danger" formaction="@Url.Action("Delete", new { id = s.Id })"
+                                data-confirm="Delete store '@s.Name'?" formnovalidate>Delete</button>
+                    }
+                </div>
+            </form>
+        }
+    </div>
+
+    <div class="col-xl-4">
+        <form method="post" asp-action="Create" class="card card-body">
+            <h2 class="h5 mb-3">Add store</h2>
+            <div asp-validation-summary="ModelOnly" class="text-danger small mb-2"></div>
+            <div class="mb-3">
+                <label asp-for="NewStore.Name" class="form-label"></label>
+                <input asp-for="NewStore.Name" class="form-control" placeholder="e.g. Flipkart" />
+                <span asp-validation-for="NewStore.Name" class="text-danger small"></span>
+            </div>
+            <div class="mb-3">
+                <label asp-for="NewStore.WebsiteUrl" class="form-label"></label>
+                <input asp-for="NewStore.WebsiteUrl" class="form-control" type="url" placeholder="https://…" />
+                <span asp-validation-for="NewStore.WebsiteUrl" class="text-danger small"></span>
+            </div>
+            <div class="form-check mb-3">
+                <input asp-for="NewStore.IsActive" class="form-check-input" />
+                <label asp-for="NewStore.IsActive" class="form-check-label"></label>
+            </div>
+            <button type="submit" class="btn btn-success">Add store</button>
+        </form>
+    </div>
+</div>
+
+@section Scripts {
+    <partial name="_ValidationScriptsPartial" />
+}

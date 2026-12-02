@@ -1,139 +1,104 @@
-﻿// Shoppky E-Commerce JavaScript
+﻿// Shoppky site script. Pages work without it; this adds in-place compare toggling,
+// confirmations, image fallbacks and auto-submitting sort menus.
+// The Content-Security-Policy forbids inline scripts, so all behaviour lives here.
+(function () {
+    'use strict';
 
-class ShoppingCartManager {
-    // The badge's initial count is rendered server-side in _Layout.cshtml from the session cart;
-    // pages call updateCartBadge with the cartCount returned by the cart endpoints.
-    updateCartBadge(count) {
-        const badge = document.getElementById('cart-badge');
-        if (badge) {
-            badge.textContent = count;
-            badge.style.display = count > 0 ? 'inline-block' : 'none';
+    // ---- Toasts ----
+    function toast(message, isError) {
+        var area = document.getElementById('toast-area');
+        if (!area) return;
+        var el = document.createElement('div');
+        el.className = 'site-toast' + (isError ? ' site-toast-error' : '');
+        el.textContent = message;
+        area.appendChild(el);
+        setTimeout(function () { el.classList.add('hide'); }, 2800);
+        setTimeout(function () { el.remove(); }, 3300);
+    }
+
+    // ---- Broken product images fall back to a placeholder ----
+    document.addEventListener('error', function (e) {
+        var img = e.target;
+        if (img && img.tagName === 'IMG' && img.dataset.fallback && !img.dataset.fellBack) {
+            img.dataset.fellBack = '1';
+            img.src = img.dataset.fallback;
         }
-    }
+    }, true);
 
-    addToCart(productId, productTitle, quantity = 1) {
-        return fetch('/Home/AddToCart', {
-            method: 'POST',
-            headers: {
-                'Content-Type': 'application/x-www-form-urlencoded',
-                'X-Requested-With': 'XMLHttpRequest'
-            },
-            body: `productId=${productId}&quantity=${quantity}`
-        })
-        .then(response => response.json())
-        .then(data => {
-            if (data.success) {
-                this.updateCartBadge(data.cartCount);
-                this.showNotification(`${productTitle} added to cart!`, 'success');
-                return true;
-            }
-            return false;
-        })
-        .catch(error => {
-            console.error('Error:', error);
-            this.showNotification('Failed to add to cart', 'error');
-            return false;
-        });
-    }
+    // ---- Confirm before destructive actions: data-confirm on a form or its submit button ----
+    document.addEventListener('submit', function (e) {
+        var form = e.target;
+        var submitter = e.submitter;
+        var message = (submitter && submitter.dataset.confirm) || form.dataset.confirm;
+        if (message && !window.confirm(message)) {
+            e.preventDefault();
+            e.stopImmediatePropagation();
+        }
+    }, true);
 
-    removeFromCart(productId) {
-        return fetch('/Home/RemoveFromCart', {
-            method: 'POST',
-            headers: {
-                'Content-Type': 'application/x-www-form-urlencoded',
-                'X-Requested-With': 'XMLHttpRequest'
-            },
-            body: `productId=${productId}`
-        })
-        .then(response => response.json())
-        .then(data => {
-            if (data.success) {
-                this.updateCartBadge(data.cartCount);
-                return true;
-            }
-            return false;
-        })
-        .catch(error => {
-            console.error('Error:', error);
-            return false;
-        });
-    }
-
-    updateQuantity(productId, quantity) {
-        return fetch('/Home/UpdateCartQuantity', {
-            method: 'POST',
-            headers: {
-                'Content-Type': 'application/x-www-form-urlencoded',
-                'X-Requested-With': 'XMLHttpRequest'
-            },
-            body: `productId=${productId}&quantity=${quantity}`
-        })
-        .then(response => response.json())
-        .then(data => {
-            if (data.success) {
-                this.updateCartBadge(data.cartCount);
-                return data;
-            }
-            return null;
-        })
-        .catch(error => {
-            console.error('Error:', error);
-            return null;
-        });
-    }
-
-    showNotification(message, type = 'info') {
-        const alertClass = type === 'success' ? 'alert-success' : 
-                          type === 'error' ? 'alert-danger' : 'alert-info';
-
-        const alertDiv = document.createElement('div');
-        alertDiv.className = `alert ${alertClass} alert-dismissible fade show position-fixed`;
-        alertDiv.style.cssText = 'top: 20px; right: 20px; z-index: 9999; min-width: 300px;';
-        alertDiv.setAttribute('role', 'alert');
-        alertDiv.innerHTML = `
-            ${message}
-            <button type="button" class="btn-close" data-bs-dismiss="alert" aria-label="Close"></button>
-        `;
-
-        document.body.appendChild(alertDiv);
-
-        // Auto-dismiss after 4 seconds
-        const timeout = setTimeout(() => {
-            alertDiv.remove();
-        }, 4000);
-
-        // Allow manual close to clear timeout
-        alertDiv.querySelector('.btn-close').addEventListener('click', () => {
-            clearTimeout(timeout);
-        });
-    }
-
-}
-
-// Initialize cart manager globally
-const cartManager = new ShoppingCartManager();
-window.shoppkyCart = cartManager; // Cart.cshtml defines its own window.cartManager, so expose this under a distinct name
-
-// DOM Ready
-document.addEventListener('DOMContentLoaded', function () {
-    // Add affiliate link tracking
-    document.querySelectorAll('a[href*="amazon"]').forEach(link => {
-        link.setAttribute('target', '_blank');
-        link.setAttribute('rel', 'noopener noreferrer nofollow');
+    // ---- Sort menus submit on change ----
+    document.querySelectorAll('select[data-autosubmit]').forEach(function (select) {
+        select.addEventListener('change', function () { select.form.submit(); });
     });
 
-    // Initialize tooltips if Bootstrap is loaded
-    if (typeof bootstrap !== 'undefined') {
-        document.querySelectorAll('[data-bs-toggle="tooltip"]').forEach(el => {
-            new bootstrap.Tooltip(el);
+    // ---- Compare toggle without a page reload ----
+    function updateCompareBadge(count) {
+        var badge = document.getElementById('compare-count');
+        if (!badge) return;
+        badge.textContent = count;
+        badge.hidden = count === 0;
+    }
+
+    function setCompareState(id, inCompare) {
+        document.querySelectorAll('form.js-compare').forEach(function (form) {
+            if (form.elements.id.value !== String(id)) return;
+            var button = form.querySelector('button');
+            form.action = inCompare ? form.dataset.removeUrl : form.dataset.addUrl;
+            button.textContent = inCompare ? '✓ In compare' : '+ Compare';
+            button.setAttribute('aria-pressed', inCompare ? 'true' : 'false');
+            button.classList.toggle('btn-secondary', inCompare);
+            button.classList.toggle('btn-outline-secondary', !inCompare);
         });
     }
-});
 
-// Utility function to format currency
-function formatCurrency(amount, currency = 'INR') {
-    return new Intl.NumberFormat('en-IN', {
-        style: 'currency',
-        currency: currency
-    }).format(amount);
-}
+    document.addEventListener('submit', function (e) {
+        var form = e.target;
+        if (!form.classList.contains('js-compare') || e.defaultPrevented) return;
+        e.preventDefault();
+
+        var button = form.querySelector('button');
+        var id = form.elements.id.value;
+        var adding = form.action.indexOf(form.dataset.addUrl) !== -1;
+        button.disabled = true;
+
+        fetch(form.action, {
+            method: 'POST',
+            body: new FormData(form),
+            headers: { 'X-Requested-With': 'XMLHttpRequest' },
+            credentials: 'same-origin'
+        })
+            .then(function (res) {
+                return res.json().catch(function () { return { ok: false, message: 'Something went wrong. Please reload the page.' }; });
+            })
+            .then(function (data) {
+                if (typeof data.count === 'number') updateCompareBadge(data.count);
+                if (data.ok) {
+                    setCompareState(id, adding);
+                    toast(adding ? 'Added to compare (' + data.count + ')' : 'Removed from compare');
+                } else {
+                    toast(data.message || 'Could not update compare list.', true);
+                }
+            })
+            .catch(function () { toast('Network error. Please try again.', true); })
+            .finally(function () { button.disabled = false; });
+    });
+
+    // ---- Compare page: show only rows that differ ----
+    var diffToggle = document.getElementById('diff-only');
+    var compareTable = document.getElementById('compare-table');
+    if (diffToggle && compareTable) {
+        diffToggle.addEventListener('change', function () {
+            compareTable.classList.toggle('diff-only', diffToggle.checked);
+        });
+    }
+})();

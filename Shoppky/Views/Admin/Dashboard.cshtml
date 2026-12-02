@@ -1,54 +1,67 @@
+@model DashboardViewModel
 @{
-    ViewData["Title"] = "Admin Dashboard";
+    ViewData["Title"] = "Dashboard";
 }
+<h1 class="h3 mb-4">Dashboard</h1>
 
-<div class="container mt-5">
-    <div class="row mb-4">
-        <div class="col-md-12">
-            <div class="d-flex justify-content-between align-items-center">
-                <h2>Admin Dashboard</h2>
-                <div>
-                    <span class="badge bg-primary">@Context.Session.GetString("AdminUsername")</span>
-                    <a href="@Url.Action("Logout", "Admin")" class="btn btn-outline-danger btn-sm ms-2">Logout</a>
-                </div>
-            </div>
-            <hr>
+<div class="row row-cols-2 row-cols-md-5 g-3 mb-4">
+    <div class="col"><div class="stat"><div class="stat-value">@Model.PublishedProducts<span class="text-muted fs-6"> / @Model.TotalProducts</span></div><div class="stat-label">Published gadgets</div></div></div>
+    <div class="col"><div class="stat"><div class="stat-value">@Model.TotalOffers</div><div class="stat-label">Store offers</div></div></div>
+    <div class="col"><div class="stat"><div class="stat-value">@Model.ActiveStores</div><div class="stat-label">Active stores</div></div></div>
+    <div class="col"><div class="stat"><div class="stat-value">@Model.TotalClicks.ToString("N0")</div><div class="stat-label">Outbound clicks</div></div></div>
+    <div class="col d-flex align-items-center"><a class="btn btn-primary w-100" asp-controller="AdminProducts" asp-action="Create">+ Add gadget</a></div>
+</div>
+
+<div class="row g-4">
+    <div class="col-lg-4">
+        <div class="card h-100">
+            <div class="card-header fw-semibold">Published, but nowhere to buy</div>
+            <ul class="list-group list-group-flush">
+                @foreach (var p in Model.WithoutOffers)
+                {
+                    <li class="list-group-item"><a asp-controller="AdminProducts" asp-action="Edit" asp-route-id="@p.Id">@p.Name</a></li>
+                }
+                @if (Model.WithoutOffers.Count == 0)
+                {
+                    <li class="list-group-item text-muted">Every published gadget has an in-stock offer.</li>
+                }
+            </ul>
         </div>
     </div>
-
-    <!-- Stats Row -->
-    <div class="row mb-5">
-        <div class="col-md-6">
-            <div class="card">
-                <div class="card-body">
-                    <h5 class="card-title text-muted">Total Products</h5>
-                    <h2 class="text-primary">@ViewBag.TotalProducts</h2>
-                </div>
-            </div>
-        </div>
-        <div class="col-md-6">
-            <div class="card">
-                <div class="card-body">
-                    <h5 class="card-title text-muted">In Stock</h5>
-                    <h2 class="text-success">@ViewBag.ActiveProducts</h2>
-                </div>
-            </div>
+    <div class="col-lg-4">
+        <div class="card h-100">
+            <div class="card-header fw-semibold">Prices not checked in @Model.StaleAfterDays days</div>
+            <ul class="list-group list-group-flush">
+                @foreach (var o in Model.StaleOffers)
+                {
+                    <li class="list-group-item d-flex justify-content-between gap-2">
+                        <a asp-controller="AdminProducts" asp-action="Edit" asp-route-id="@o.ProductId">@o.Product?.Name: @o.Store?.Name</a>
+                        <span class="small text-muted text-nowrap">@o.LastCheckedAt.ToString("d MMM")</span>
+                    </li>
+                }
+                @if (Model.StaleOffers.Count == 0)
+                {
+                    <li class="list-group-item text-muted">All prices are up to date.</li>
+                }
+            </ul>
         </div>
     </div>
-
-    <!-- Quick Actions -->
-    <div class="row">
-        <div class="col-md-12">
-            <h4 class="mb-3">Quick Actions</h4>
-            <a href="@Url.Action("AddProduct", "Admin")" class="btn btn-success me-2">
-                <i class="bi bi-plus"></i> Add New Product
-            </a>
-            <a href="@Url.Action("Products", "Admin")" class="btn btn-primary me-2">
-                <i class="bi bi-list"></i> Manage Products
-            </a>
-            <a href="@Url.Action("Users", "Admin")" class="btn btn-info">
-                <i class="bi bi-people"></i> Manage Users
-            </a>
+    <div class="col-lg-4">
+        <div class="card h-100">
+            <div class="card-header fw-semibold">Most clicked offers</div>
+            <ul class="list-group list-group-flush">
+                @foreach (var o in Model.TopClicked)
+                {
+                    <li class="list-group-item d-flex justify-content-between gap-2">
+                        <a asp-controller="AdminProducts" asp-action="Edit" asp-route-id="@o.ProductId">@o.Product?.Name: @o.Store?.Name</a>
+                        <span class="badge text-bg-secondary">@o.ClickCount.ToString("N0")</span>
+                    </li>
+                }
+                @if (Model.TopClicked.Count == 0)
+                {
+                    <li class="list-group-item text-muted">No clicks yet.</li>
+                }
+            </ul>
         </div>
     </div>
 </div>

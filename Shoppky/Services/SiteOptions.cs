@@ -30,6 +30,9 @@ namespace Shoppky.Services
 
         public string CurrencySymbol => _culture.NumberFormat.CurrencySymbol;
 
+        /// <summary>ISO 4217 code, e.g. INR.</summary>
+        public string CurrencyCode => new RegionInfo(_culture.Name).ISOCurrencySymbol;
+
         public string Format(decimal price) =>
             price % 1 == 0 ? price.ToString("C0", _culture) : price.ToString("C2", _culture);
 

@@ -94,13 +94,13 @@
                     <a class="btn btn-success btn-lg" asp-action="Go" asp-route-offerId="@best.Id" target="_blank" rel="sponsored nofollow noopener">
                         Buy at @best.Store?.Name ↗
                     </a>
-                    <partial name="_CompareButton" model="(p.Id, Model.InCompare, "btn-lg")" />
+                    <partial name="_CompareButton" model='(p.Id, Model.InCompare, "btn-lg")' />
                 </div>
             }
             else
             {
                 <p class="mb-2"><strong>Currently out of stock</strong> at all tracked stores.</p>
-                <partial name="_CompareButton" model="(p.Id, Model.InCompare, "")" />
+                <partial name="_CompareButton" model='(p.Id, Model.InCompare, "")' />
             }
         </div>
     </div>

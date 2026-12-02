@@ -1,0 +1,81 @@
+@using Shoppky.Controllers.Admin
+@model PagedResult<AdminProductRow>
+@{
+    ViewData["Title"] = "Gadgets";
+    var q = ViewBag.Query as string;
+}
+<div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
+    <h1 class="h3 mb-0">Gadgets <span class="text-muted fs-6">(@Model.TotalCount)</span></h1>
+    <div class="d-flex gap-2">
+        <form method="get" asp-action="Index" class="d-flex gap-2" role="search">
+            <label class="visually-hidden" for="admin-q">Search gadgets</label>
+            <input type="search" id="admin-q" name="q" value="@q" class="form-control" placeholder="Name, brand or category" maxlength="100" />
+            <button class="btn btn-outline-secondary" type="submit">Search</button>
+        </form>
+        <a class="btn btn-primary text-nowrap" asp-action="Create">+ Add gadget</a>
+    </div>
+</div>
+
+@if (Model.Items.Count == 0)
+{
+    <div class="empty-state">
+        <p class="mb-2">@(q == null ? "No gadgets yet." : "No gadgets match your search.")</p>
+        <a class="btn btn-primary" asp-action="Create">Add the first gadget</a>
+    </div>
+}
+else
+{
+    <div class="table-responsive">
+        <table class="table align-middle">
+            <thead>
+                <tr>
+                    <th scope="col">Name</th>
+                    <th scope="col">Category</th>
+                    <th scope="col">Best price</th>
+                    <th scope="col">Offers</th>
+                    <th scope="col">Status</th>
+                    <th scope="col">Updated</th>
+                    <th scope="col"><span class="visually-hidden">Actions</span></th>
+                </tr>
+            </thead>
+            <tbody>
+                @foreach (var p in Model.Items)
+                {
+                    <tr>
+                        <td>
+                            <a class="fw-semibold" asp-action="Edit" asp-route-id="@p.Id">@p.Name</a>
+                            <div class="small text-muted">@p.Brand</div>
+                        </td>
+                        <td>@p.Category</td>
+                        <td>@Prices.Format(p.BestPrice)</td>
+                        <td>@p.OfferCount</td>
+                        <td>
+                            @if (p.IsPublished) { <span class="badge text-bg-success">Published</span> }
+                            else { <span class="badge text-bg-secondary">Draft</span> }
+                            @if (p.IsFeatured) { <span class="badge text-bg-warning">Featured</span> }
+                        </td>
+                        <td class="small text-muted">@p.UpdatedAt.ToString("d MMM yyyy")</td>
+                        <td class="text-end text-nowrap">
+                            <a class="btn btn-sm btn-outline-primary" asp-action="Edit" asp-route-id="@p.Id">Edit</a>
+                            <a class="btn btn-sm btn-outline-secondary" asp-controller="Gadgets" asp-action="Detail" asp-route-id="@p.Id" asp-route-slug="@Slug.From(p.Name)" target="_blank">View ↗</a>
+                        </td>
+                    </tr>
+                }
+            </tbody>
+        </table>
+    </div>
+
+    @if (Model.TotalPages > 1)
+    {
+        <nav aria-label="Pages">
+            <ul class="pagination">
+                @for (var i = 1; i <= Model.TotalPages; i++)
+                {
+                    <li class="page-item @(i == Model.Page ? "active" : null)">
+                        <a class="page-link" asp-action="Index" asp-route-q="@q" asp-route-page="@i">@i</a>
+                    </li>
+                }
+            </ul>
+        </nav>
+    }
+}

@@ -1,0 +1,120 @@
+@model CompareViewModel
+@{
+    ViewData["Title"] = "Compare gadgets";
+    ViewData["Robots"] = "noindex";
+    var products = Model.Products;
+    var placeholder = Url.Content("~/img/placeholder.svg");
+    string? lastGroup = null;
+}
+
+<div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
+    <h1 class="h3 mb-0">Compare gadgets</h1>
+    @if (products.Count > 0)
+    {
+        <div class="d-flex align-items-center gap-3">
+            @if (products.Count > 1)
+            {
+                <div class="form-check form-switch mb-0">
+                    <input class="form-check-input" type="checkbox" role="switch" id="diff-only" />
+                    <label class="form-check-label" for="diff-only">Show only differences</label>
+                </div>
+            }
+            <form method="post" asp-action="Clear" data-confirm="Remove all gadgets from compare?">
+                <button type="submit" class="btn btn-sm btn-outline-danger">Clear all</button>
+            </form>
+        </div>
+    }
+</div>
+
+@if (products.Count == 0)
+{
+    <div class="empty-state">
+        <h2 class="h5">Nothing to compare yet</h2>
+        <p class="text-muted">Click <strong>+ Compare</strong> on up to @CompareList.MaxItems gadgets to see their specs and prices side by side.</p>
+        <a class="btn btn-primary" asp-controller="Gadgets" asp-action="Index">Browse gadgets</a>
+    </div>
+}
+else
+{
+    if (products.Count == 1)
+    {
+        <div class="alert alert-info">Add at least one more gadget to compare. <a asp-controller="Gadgets" asp-action="Index" asp-route-category="@products[0].Category">Browse @products[0].Category</a></div>
+    }
+
+    <div class="table-responsive compare-wrap">
+        <table class="table compare-table" id="compare-table">
+            <thead>
+                <tr>
+                    <th scope="col" class="compare-label"><span class="visually-hidden">Specification</span></th>
+                    @foreach (var p in products)
+                    {
+                        var url = Url.Action("Detail", "Gadgets", new { id = p.Id, slug = Slug.From(p.Name) });
+                        <th scope="col" class="compare-col">
+                            <a href="@url"><img src="@(p.ImageUrl ?? placeholder)" data-fallback="@placeholder" alt="" width="120" height="120" loading="lazy" /></a>
+                            <div><a href="@url" class="fw-semibold">@p.Name</a></div>
+                            <div class="small text-muted fw-normal">@p.Brand</div>
+                            <form method="post" asp-action="Remove" class="mt-2">
+                                <input type="hidden" name="id" value="@p.Id" />
+                                <button type="submit" class="btn btn-sm btn-link text-danger p-0">Remove</button>
+                            </form>
+                        </th>
+                    }
+                </tr>
+            </thead>
+            <tbody>
+                <tr class="group-row"><th colspan="@(products.Count + 1)" scope="colgroup">Price</th></tr>
+                <tr>
+                    <th scope="row">Best price</th>
+                    @for (var i = 0; i < products.Count; i++)
+                    {
+                        var offer = Model.BestOffers[i];
+                        var cheapest = Model.BestOffers.Where(o => o != null).Select(o => o!.Price).DefaultIfEmpty().Min();
+                        <td>
+                            @if (offer != null)
+                            {
+                                <div class="price @(products.Count > 1 && offer.Price == cheapest ? "text-success" : null)">@Prices.Format(offer.Price)</div>
+                                <div class="small text-muted mb-2">at @offer.Store?.Name</div>
+                                <a class="btn btn-sm btn-success" asp-controller="Gadgets" asp-action="Go" asp-route-offerId="@offer.Id"
+                                   target="_blank" rel="sponsored nofollow noopener">Buy ↗</a>
+                            }
+                            else
+                            {
+                                <span class="text-muted">Out of stock</span>
+                            }
+                        </td>
+                    }
+                </tr>
+                <tr>
+                    <th scope="row">Stores</th>
+                    @foreach (var p in products)
+                    {
+                        <td>@p.Offers.Count(o => o.InStock) in stock</td>
+                    }
+                </tr>
+                <tr>
+                    <th scope="row">Rating</th>
+                    @foreach (var p in products)
+                    {
+                        <td><partial name="_Rating" model="(p.Rating, p.ReviewCount)" /></td>
+                    }
+                </tr>
+
+                @foreach (var row in Model.Rows)
+                {
+                    if (!string.Equals(row.Group, lastGroup, StringComparison.OrdinalIgnoreCase))
+                    {
+                        lastGroup = row.Group;
+                        <tr class="group-row"><th colspan="@(products.Count + 1)" scope="colgroup">@row.Group</th></tr>
+                    }
+                    <tr class="@(row.Differs ? "differs" : "same")">
+                        <th scope="row">@row.Name</th>
+                        @foreach (var value in row.Values)
+                        {
+                            <td>@(value ?? "—")</td>
+                        }
+                    </tr>
+                }
+            </tbody>
+        </table>
+    </div>
+}

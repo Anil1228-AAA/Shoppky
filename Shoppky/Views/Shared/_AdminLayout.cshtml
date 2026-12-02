@@ -1,0 +1,55 @@
+@{
+    var path = Context.Request.Path.Value ?? "";
+    string Active(string prefix, bool exact = false) =>
+        (exact ? path == prefix : path.StartsWith(prefix, StringComparison.OrdinalIgnoreCase)) ? "active" : "";
+}
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="robots" content="noindex, nofollow" />
+    <title>@ViewData["Title"] | @SiteConfig.Value.Name admin</title>
+    <link rel="icon" href="~/favicon.ico" />
+    <link rel="stylesheet" href="~/lib/bootstrap/dist/css/bootstrap.min.css" />
+    <link rel="stylesheet" href="~/css/site.css" asp-append-version="true" />
+</head>
+<body class="admin">
+    <nav class="navbar navbar-expand-lg navbar-dark bg-dark">
+        <div class="container-fluid">
+            <a class="navbar-brand" asp-controller="Admin" asp-action="Dashboard">@SiteConfig.Value.Name admin</a>
+            <button class="navbar-toggler" type="button" data-bs-toggle="collapse" data-bs-target="#adminNav"
+                    aria-controls="adminNav" aria-expanded="false" aria-label="Toggle navigation">
+                <span class="navbar-toggler-icon"></span>
+            </button>
+            <div class="collapse navbar-collapse" id="adminNav">
+                <ul class="navbar-nav me-auto">
+                    <li class="nav-item"><a class="nav-link @Active("/admin", exact: true)" asp-controller="Admin" asp-action="Dashboard">Dashboard</a></li>
+                    <li class="nav-item"><a class="nav-link @Active("/admin/products")" asp-controller="AdminProducts" asp-action="Index">Gadgets</a></li>
+                    <li class="nav-item"><a class="nav-link @Active("/admin/stores")" asp-controller="AdminStores" asp-action="Index">Stores</a></li>
+                    <li class="nav-item"><a class="nav-link @Active("/admin/users")" asp-controller="Admin" asp-action="Users">Admins</a></li>
+                </ul>
+                <ul class="navbar-nav align-items-lg-center">
+                    <li class="nav-item"><a class="nav-link" href="/" target="_blank">View site ↗</a></li>
+                    <li class="nav-item"><a class="nav-link @Active("/admin/account")" asp-controller="Admin" asp-action="Account">@User.Identity?.Name</a></li>
+                    <li class="nav-item">
+                        <form method="post" asp-controller="Admin" asp-action="Logout" class="d-inline">
+                            <button type="submit" class="btn btn-sm btn-outline-light ms-lg-2">Sign out</button>
+                        </form>
+                    </li>
+                </ul>
+            </div>
+        </div>
+    </nav>
+
+    <main class="container-fluid py-4 admin-main">
+        <partial name="_StatusMessages" />
+        @RenderBody()
+    </main>
+
+    <script src="~/lib/jquery/dist/jquery.min.js"></script>
+    <script src="~/lib/bootstrap/dist/js/bootstrap.bundle.min.js"></script>
+    <script src="~/js/site.js" asp-append-version="true"></script>
+    @await RenderSectionAsync("Scripts", required: false)
+</body>
+</html>

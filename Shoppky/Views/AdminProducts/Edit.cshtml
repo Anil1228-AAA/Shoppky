@@ -1,0 +1,207 @@
+@model ProductEditViewModel
+@{
+    var f = Model.Form;
+    ViewData["Title"] = Model.IsNew ? "Add gadget" : $"Edit {f.Name}";
+    var inv = System.Globalization.CultureInfo.InvariantCulture;
+}
+<div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
+    <h1 class="h3 mb-0">@ViewData["Title"]</h1>
+    @if (!Model.IsNew)
+    {
+        <div class="d-flex gap-2">
+            <a class="btn btn-outline-secondary" asp-controller="Gadgets" asp-action="Detail" asp-route-id="@f.Id" asp-route-slug="@Slug.From(f.Name)" target="_blank">View on site ↗</a>
+            <form method="post" asp-action="Delete" asp-route-id="@f.Id" data-confirm="Delete '@f.Name' with all its specs and offers? This can't be undone.">
+                <button type="submit" class="btn btn-outline-danger">Delete</button>
+            </form>
+        </div>
+    }
+</div>
+
+<div class="row g-4">
+    <div class="col-xl-6">
+        <form method="post" asp-action="@(Model.IsNew ? "Create" : "Edit")" asp-route-id="@(Model.IsNew ? null : f.Id)" class="card card-body">
+            <h2 class="h5 mb-3">Details</h2>
+            <div asp-validation-summary="ModelOnly" class="text-danger small mb-3" role="alert"></div>
+
+            <div class="mb-3">
+                <label asp-for="Form.Name" class="form-label"></label>
+                <input asp-for="Form.Name" class="form-control" />
+                <span asp-validation-for="Form.Name" class="text-danger small"></span>
+            </div>
+            <div class="row g-3 mb-3">
+                <div class="col-sm-6">
+                    <label asp-for="Form.Brand" class="form-label"></label>
+                    <input asp-for="Form.Brand" class="form-control" />
+                    <span asp-validation-for="Form.Brand" class="text-danger small"></span>
+                </div>
+                <div class="col-sm-6">
+                    <label asp-for="Form.Category" class="form-label"></label>
+                    <input asp-for="Form.Category" class="form-control" list="known-categories" />
+                    <datalist id="known-categories">
+                        @foreach (var c in Model.KnownCategories)
+                        {
+                            <option value="@c"></option>
+                        }
+                    </datalist>
+                    <span asp-validation-for="Form.Category" class="text-danger small"></span>
+                </div>
+            </div>
+            <div class="mb-3">
+                <label asp-for="Form.Summary" class="form-label"></label>
+                <input asp-for="Form.Summary" class="form-control" />
+                <div class="form-text">One line, shown on cards and in search results.</div>
+                <span asp-validation-for="Form.Summary" class="text-danger small"></span>
+            </div>
+            <div class="mb-3">
+                <label asp-for="Form.Description" class="form-label"></label>
+                <textarea asp-for="Form.Description" class="form-control" rows="4"></textarea>
+                <span asp-validation-for="Form.Description" class="text-danger small"></span>
+            </div>
+            <div class="mb-3">
+                <label asp-for="Form.ImageUrl" class="form-label"></label>
+                <input asp-for="Form.ImageUrl" class="form-control" type="url" placeholder="https://…" />
+                <span asp-validation-for="Form.ImageUrl" class="text-danger small"></span>
+            </div>
+            <div class="row g-3 mb-3">
+                <div class="col-sm-6">
+                    <label asp-for="Form.Rating" class="form-label">Rating (0–5)</label>
+                    <input name="Form.Rating" id="Form_Rating" class="form-control" type="number" min="0" max="5" step="0.1" value="@f.Rating.ToString("0.0#", inv)" />
+                    <span asp-validation-for="Form.Rating" class="text-danger small"></span>
+                </div>
+                <div class="col-sm-6">
+                    <label asp-for="Form.ReviewCount" class="form-label"></label>
+                    <input asp-for="Form.ReviewCount" class="form-control" type="number" min="0" />
+                    <span asp-validation-for="Form.ReviewCount" class="text-danger small"></span>
+                </div>
+            </div>
+            <div class="mb-3 d-flex gap-4">
+                <div class="form-check">
+                    <input asp-for="Form.IsPublished" class="form-check-input" />
+                    <label asp-for="Form.IsPublished" class="form-check-label"></label>
+                </div>
+                <div class="form-check">
+                    <input asp-for="Form.IsFeatured" class="form-check-input" />
+                    <label asp-for="Form.IsFeatured" class="form-check-label"></label>
+                </div>
+            </div>
+            <div class="mb-3">
+                <label asp-for="Form.SpecsText" class="form-label"></label>
+                <textarea asp-for="Form.SpecsText" class="form-control font-monospace small" rows="12" spellcheck="false"
+                          placeholder="Display | Size | 6.2 inches&#10;Battery | Capacity | 4000 mAh&#10;Weight | 167 g"></textarea>
+                <div class="form-text">One per line: <code>Group | Name | Value</code>, or <code>Name | Value</code> for the General group. Order is kept.</div>
+                <span asp-validation-for="Form.SpecsText" class="text-danger small"></span>
+            </div>
+            <div>
+                <button type="submit" class="btn btn-primary">@(Model.IsNew ? "Create gadget" : "Save details")</button>
+                <a class="btn btn-outline-secondary" asp-action="Index">Back to list</a>
+            </div>
+        </form>
+    </div>
+
+    <div class="col-xl-6">
+        <div class="card card-body">
+            <h2 class="h5 mb-3">Where to buy</h2>
+            @if (Model.IsNew)
+            {
+                <p class="text-muted mb-0">Save the gadget first, then add the stores that sell it.</p>
+            }
+            else
+            {
+                @if (Model.Offers.Count == 0)
+                {
+                    <p class="text-muted">No offers yet. Add at least one so visitors can buy this gadget.</p>
+                }
+                @foreach (var o in Model.Offers)
+                {
+                    <form method="post" asp-action="UpdateOffer" asp-route-offerId="@o.Id" class="offer-row">
+                        <div class="d-flex justify-content-between align-items-center mb-2">
+                            <strong>@o.Store?.Name @if (o.Store?.IsActive == false) { <span class="badge text-bg-secondary">store inactive</span> }</strong>
+                            <span class="small text-muted">Checked @o.LastCheckedAt.ToString("d MMM yyyy") · @o.ClickCount clicks</span>
+                        </div>
+                        <div class="row g-2">
+                            <div class="col-6 col-md-3">
+                                <label class="form-label small" for="price-@o.Id">Price</label>
+                                <input class="form-control form-control-sm" id="price-@o.Id" name="Price" type="number" step="0.01" min="0.01" required value="@o.Price.ToString("0.##", inv)" />
+                            </div>
+                            <div class="col-6 col-md-3">
+                                <label class="form-label small" for="mrp-@o.Id">MRP</label>
+                                <input class="form-control form-control-sm" id="mrp-@o.Id" name="OriginalPrice" type="number" step="0.01" min="0.01" value="@o.OriginalPrice?.ToString("0.##", inv)" />
+                            </div>
+                            <div class="col-md-6">
+                                <label class="form-label small" for="url-@o.Id">Buy URL</label>
+                                <input class="form-control form-control-sm" id="url-@o.Id" name="Url" type="url" required maxlength="2048" value="@o.Url" />
+                            </div>
+                        </div>
+                        <div class="d-flex justify-content-between align-items-center mt-2">
+                            <div class="form-check">
+                                <input type="hidden" name="InStock" value="false" />
+                                <input class="form-check-input" type="checkbox" id="stock-@o.Id" name="InStock" value="true" checked="@o.InStock" />
+                                <label class="form-check-label small" for="stock-@o.Id">In stock</label>
+                            </div>
+                            <div class="d-flex gap-2">
+                                <button type="submit" class="btn btn-sm btn-primary" title="Saving also marks the price as checked today">Save</button>
+                                <button type="submit" class="btn btn-sm btn-outline-danger" formaction="@Url.Action("DeleteOffer", new { offerId = o.Id })"
+                                        data-confirm="Remove the @o.Store?.Name offer?" formnovalidate>Remove</button>
+                            </div>
+                        </div>
+                    </form>
+                }
+
+                var usedStores = Model.Offers.Select(o => o.StoreId).ToHashSet();
+                var available = Model.Stores.Where(s => !usedStores.Contains(s.Id)).ToList();
+                <h3 class="h6 mt-4">Add an offer</h3>
+                @if (Model.Stores.Count == 0)
+                {
+                    <p class="text-muted">No stores yet. <a asp-controller="AdminStores" asp-action="Index">Add a store</a> first.</p>
+                }
+                else if (available.Count == 0)
+                {
+                    <p class="text-muted">Every store already has an offer for this gadget. <a asp-controller="AdminStores" asp-action="Index">Add another store</a>.</p>
+                }
+                else
+                {
+                    <form method="post" asp-action="AddOffer" asp-route-id="@f.Id" class="offer-row offer-new">
+                        <div asp-validation-summary="None" class="text-danger small"></div>
+                        <div class="row g-2">
+                            <div class="col-md-4">
+                                <label asp-for="NewOffer.StoreId" class="form-label small"></label>
+                                <select asp-for="NewOffer.StoreId" class="form-select form-select-sm">
+                                    <option value="0">Choose…</option>
+                                    @foreach (var s in available)
+                                    {
+                                        <option value="@s.Id">@s.Name@(s.IsActive ? "" : " (inactive)")</option>
+                                    }
+                                </select>
+                            </div>
+                            <div class="col-6 col-md-4">
+                                <label asp-for="NewOffer.Price" class="form-label small"></label>
+                                <input name="NewOffer.Price" id="NewOffer_Price" class="form-control form-control-sm" type="number" step="0.01" min="0.01" required
+                                       value="@(Model.NewOffer.Price > 0 ? Model.NewOffer.Price.ToString("0.##", inv) : null)" />
+                            </div>
+                            <div class="col-6 col-md-4">
+                                <label asp-for="NewOffer.OriginalPrice" class="form-label small"></label>
+                                <input name="NewOffer.OriginalPrice" id="NewOffer_OriginalPrice" class="form-control form-control-sm" type="number" step="0.01" min="0.01"
+                                       value="@Model.NewOffer.OriginalPrice?.ToString("0.##", inv)" />
+                            </div>
+                            <div class="col-12">
+                                <label asp-for="NewOffer.Url" class="form-label small"></label>
+                                <input asp-for="NewOffer.Url" class="form-control form-control-sm" type="url" placeholder="https://… (affiliate or product link)" />
+                            </div>
+                        </div>
+                        <div class="d-flex justify-content-between align-items-center mt-2">
+                            <div class="form-check">
+                                <input asp-for="NewOffer.InStock" class="form-check-input" />
+                                <label asp-for="NewOffer.InStock" class="form-check-label small"></label>
+                            </div>
+                            <button type="submit" class="btn btn-sm btn-success">Add offer</button>
+                        </div>
+                    </form>
+                }
+            }
+        </div>
+    </div>
+</div>
+
+@section Scripts {
+    <partial name="_ValidationScriptsPartial" />
+}

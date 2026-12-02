@@ -1,68 +1,54 @@
-@model IEnumerable<Shoppky.Models.AdminUser>
-
+@model List<AdminUser>
 @{
-    ViewData["Title"] = "Manage Admin Users";
+    ViewData["Title"] = "Admins";
+    var currentId = (int)(ViewBag.CurrentUserId ?? 0);
 }
+<div class="d-flex justify-content-between align-items-center mb-3">
+    <h1 class="h3 mb-0">Admins</h1>
+    <a class="btn btn-primary" asp-action="AddUser">+ Add admin</a>
+</div>
 
-<div class="container mt-5">
-    <div class="d-flex justify-content-between align-items-center mb-4">
-        <h2>Admin Users</h2>
-        <a href="@Url.Action("AddUser", "Admin")" class="btn btn-success">
-            <i class="bi bi-plus"></i> Add New User
-        </a>
-    </div>
-
-    @if (TempData["SuccessMessage"] != null)
-    {
-        <div class="alert alert-success alert-dismissible fade show" role="alert">
-            @TempData["SuccessMessage"]
-            <button type="button" class="btn-close" data-bs-dismiss="alert"></button>
-        </div>
-    }
-
-    <div class="table-responsive">
-        <table class="table table-hover table-striped">
-            <thead class="table-dark">
+<div class="table-responsive">
+    <table class="table align-middle">
+        <thead>
+            <tr>
+                <th scope="col">Username</th>
+                <th scope="col">Name</th>
+                <th scope="col">Email</th>
+                <th scope="col">Status</th>
+                <th scope="col">Last sign-in</th>
+                <th scope="col"><span class="visually-hidden">Actions</span></th>
+            </tr>
+        </thead>
+        <tbody>
+            @foreach (var u in Model)
+            {
                 <tr>
-                    <th>Username</th>
-                    <th>Email</th>
-                    <th>Full Name</th>
-                    <th>Status</th>
-                    <th>Created</th>
-                    <th>Last Login</th>
+                    <td class="fw-semibold">@u.Username @if (u.Id == currentId) { <span class="badge text-bg-info">you</span> }</td>
+                    <td>@u.FullName</td>
+                    <td>@u.Email</td>
+                    <td>
+                        @if (u.IsActive) { <span class="badge text-bg-success">Active</span> }
+                        else { <span class="badge text-bg-secondary">Deactivated</span> }
+                    </td>
+                    <td class="small text-muted">@(u.LastLogin?.ToString("d MMM yyyy HH:mm") + (u.LastLogin.HasValue ? " UTC" : "Never"))</td>
+                    <td class="text-end">
+                        @if (u.Id != currentId)
+                        {
+                            <form method="post" asp-action="ToggleUser" asp-route-id="@u.Id" class="d-inline"
+                                  data-confirm="@(u.IsActive ? $"Deactivate {u.Username}? They will be signed out immediately." : $"Reactivate {u.Username}?")">
+                                <button type="submit" class="btn btn-sm @(u.IsActive ? "btn-outline-danger" : "btn-outline-success")">
+                                    @(u.IsActive ? "Deactivate" : "Activate")
+                                </button>
+                            </form>
+                        }
+                        else
+                        {
+                            <a class="btn btn-sm btn-outline-secondary" asp-action="Account">Change password</a>
+                        }
+                    </td>
                 </tr>
-            </thead>
-            <tbody>
-                @if (Model.Any())
-                {
-                    @foreach (var user in Model)
-                    {
-                        <tr>
-                            <td><strong>@user.Username</strong></td>
-                            <td>@user.Email</td>
-                            <td>@(user.FullName ?? "—")</td>
-                            <td>
-                                @if (user.IsActive)
-                                {
-                                    <span class="badge bg-success">Active</span>
-                                }
-                                else
-                                {
-                                    <span class="badge bg-danger">Inactive</span>
-                                }
-                            </td>
-                            <td>@user.CreatedAt.ToString("g")</td>
-                            <td>@(user.LastLogin?.ToString("g") ?? "Never")</td>
-                        </tr>
-                    }
-                }
-                else
-                {
-                    <tr>
-                        <td colspan="6" class="text-center text-muted">No users found.</td>
-                    </tr>
-                }
-            </tbody>
-        </table>
-    </div>
+            }
+        </tbody>
+    </table>
 </div>
