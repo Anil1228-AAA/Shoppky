@@ -29,7 +29,13 @@ namespace Shoppky.Controllers.Admin
             q = string.IsNullOrWhiteSpace(q) ? null : q.Trim();
             var query = _db.Products.AsNoTracking();
             if (q != null)
-                query = query.Where(p => p.Name.Contains(q) || (p.Brand != null && p.Brand.Contains(q)) || p.Category.Contains(q));
+            {
+                // Case-insensitive on every provider (the in-memory one compares ordinally).
+                var term = q.ToLower();
+                query = query.Where(p => p.Name.ToLower().Contains(term)
+                    || (p.Brand != null && p.Brand.ToLower().Contains(term))
+                    || p.Category.ToLower().Contains(term));
+            }
 
             var total = await query.CountAsync(ct);
             var totalPages = Math.Max(1, (int)Math.Ceiling(total / (double)PageSize));

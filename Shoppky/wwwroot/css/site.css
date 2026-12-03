@@ -593,7 +593,7 @@ a:hover { color: var(--brand-dark); }
     box-shadow: var(--shadow-xs);
     transition: transform .2s ease, box-shadow .2s ease, border-color .2s ease;
 }
-.cat-tile img { width: 100%; height: auto; aspect-ratio: 16 / 10; object-fit: cover; transition: transform .35s ease; }
+.cat-tile img { width: 100%; height: auto; aspect-ratio: 4 / 3; object-fit: cover; transition: transform .35s ease; }
 .cat-tile:hover { transform: translateY(-4px); box-shadow: var(--shadow); border-color: var(--cat); color: var(--ink); }
 .cat-tile:hover img { transform: scale(1.06); }
 .cat-tile-body { display: flex; flex-direction: column; padding: .8rem 1rem .95rem; position: relative; background: var(--card); }

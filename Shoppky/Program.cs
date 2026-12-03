@@ -18,12 +18,22 @@ builder.Services.Configure<DatabaseOptions>(builder.Configuration.GetSection(Dat
 builder.Services.Configure<SeedAdminOptions>(builder.Configuration.GetSection(SeedAdminOptions.Section));
 
 // ---------- Data ----------
-var connectionString = builder.Configuration.GetConnectionString("DefaultConnection");
-if (string.IsNullOrWhiteSpace(connectionString))
-    throw new InvalidOperationException("Connection string 'DefaultConnection' is not configured. Set ConnectionStrings__DefaultConnection.");
+// Database:Provider = "SqlServer" (default) or "InMemory". InMemory keeps everything in process
+// memory: nothing is created on disk or in any database server, and data resets on restart.
+var dbProvider = builder.Configuration.GetValue<string>("Database:Provider") ?? "SqlServer";
+if (dbProvider.Equals("InMemory", StringComparison.OrdinalIgnoreCase))
+{
+    builder.Services.AddDbContext<ShoppkyDbContext>(options => options.UseInMemoryDatabase("Shoppky"));
+}
+else
+{
+    var connectionString = builder.Configuration.GetConnectionString("DefaultConnection");
+    if (string.IsNullOrWhiteSpace(connectionString))
+        throw new InvalidOperationException("Connection string 'DefaultConnection' is not configured. Set ConnectionStrings__DefaultConnection, or set Database__Provider=InMemory.");
 
-builder.Services.AddDbContext<ShoppkyDbContext>(options =>
-    options.UseSqlServer(connectionString, sql => sql.EnableRetryOnFailure()));
+    builder.Services.AddDbContext<ShoppkyDbContext>(options =>
+        options.UseSqlServer(connectionString, sql => sql.EnableRetryOnFailure()));
+}
 
 // Keys that encrypt auth and antiforgery cookies live in the database, so sign-ins survive
 // restarts and work when the site runs on more than one server.
