@@ -1,0 +1,15 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="300" height="300" viewBox="0 0 300 300" role="img" aria-label="Gadget">
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#f8fafc"/><stop offset="1" stop-color="#e2e8f0"/></linearGradient>
+    <linearGradient id="chip" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#6366f1"/><stop offset="1" stop-color="#7c3aed"/></linearGradient>
+  </defs>
+  <rect width="300" height="300" fill="url(#bg)"/>
+  <circle cx="232" cy="70" r="56" fill="#fff" opacity=".7"/>
+  <circle cx="62" cy="234" r="44" fill="#fff" opacity=".6"/>
+  <g stroke="#94a3b8" stroke-width="7" stroke-linecap="round">
+    <path d="M122 84 V68 M150 84 V68 M178 84 V68 M122 216 V232 M150 216 V232 M178 216 V232 M84 122 H68 M84 150 H68 M84 178 H68 M216 122 H232 M216 150 H232 M216 178 H232"/>
+  </g>
+  <rect x="84" y="84" width="132" height="132" rx="24" fill="#1e293b"/>
+  <rect x="104" y="104" width="92" height="92" rx="16" fill="url(#chip)"/>
+  <path d="M138 128 L162 128 L162 172 L138 172 Z" fill="none" stroke="#fff" stroke-width="6" stroke-linejoin="round" opacity=".85"/>
+</svg>

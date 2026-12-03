@@ -15,10 +15,27 @@
     var symbol = Prices.CurrencySymbol;
 }
 
+@if (Model.Categories.Count > 0)
+{
+    <nav class="pill-nav mb-4" aria-label="Categories">
+        <a class="pill @(q.Category == null ? "active" : null)" asp-action="Index" aria-current="@(q.Category == null ? "page" : null)">All</a>
+        @foreach (var c in Model.Categories)
+        {
+            var active = c.Name == q.Category;
+            <a class="pill @(active ? "active" : null)" asp-action="Index" asp-route-category="@c.Name" aria-current="@(active ? "page" : null)">
+                @c.Name <span class="pill-count">@c.Count</span>
+            </a>
+        }
+    </nav>
+}
+
 <div class="row g-4">
     <aside class="col-lg-3">
         <form method="get" asp-action="Index" class="filter-panel" aria-label="Filter gadgets">
-            <h2 class="h6 text-uppercase text-muted mb-3">Filter</h2>
+            <h2 class="filter-title">
+                <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 5h18M6 12h12M10 19h4" /></svg>
+                Filters
+            </h2>
 
             <div class="mb-3">
                 <label class="form-label" for="f-q">Search</label>
@@ -69,12 +86,12 @@
     </aside>
 
     <section class="col-lg-9" aria-labelledby="results-heading">
-        <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
+        <div class="results-head">
             <div>
-                <h1 id="results-heading" class="h4 mb-0">@ViewData["Title"]</h1>
-                <p class="text-muted small mb-0">@results.TotalCount.ToString("N0") @(results.TotalCount == 1 ? "gadget" : "gadgets")</p>
+                <h1 id="results-heading" class="results-title">@ViewData["Title"]</h1>
+                <p class="results-count">@results.TotalCount.ToString("N0") @(results.TotalCount == 1 ? "gadget" : "gadgets") found</p>
             </div>
-            <form method="get" asp-action="Index" class="d-flex align-items-center gap-2">
+            <form method="get" asp-action="Index" class="sort-form">
                 @foreach (var kv in q.ToRouteValues(page: 1).Where(kv => kv.Key != "sort"))
                 {
                     <input type="hidden" name="@kv.Key" value="@kv.Value" />
@@ -93,6 +110,7 @@
         @if (results.Items.Count == 0)
         {
             <div class="empty-state">
+                <div class="empty-icon" aria-hidden="true">🔍</div>
                 <h2 class="h5">No gadgets match your filters</h2>
                 <p class="text-muted">Try a different search term or remove some filters.</p>
                 <a class="btn btn-outline-primary" asp-action="Index">Show all gadgets</a>
@@ -100,7 +118,7 @@
         }
         else
         {
-            <div class="row row-cols-1 row-cols-sm-2 row-cols-xl-3 g-3">
+            <div class="row row-cols-1 row-cols-sm-2 row-cols-xl-3 g-4">
                 @foreach (var card in results.Items)
                 {
                     <div class="col"><partial name="_GadgetCard" model="card" /></div>

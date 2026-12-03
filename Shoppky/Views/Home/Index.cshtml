@@ -2,35 +2,101 @@
 @{
     ViewData["CompareIds"] = Model.CompareIds;
     ViewData["Canonical"] = (SiteConfig.Value.BaseUrl?.TrimEnd('/') ?? $"{Context.Request.Scheme}://{Context.Request.Host}") + "/";
+    var totalGadgets = Model.Categories.Sum(c => c.Count);
+    var heroArt = Model.Categories.Take(3).Select(c => c.Name).ToList();
+    while (heroArt.Count < 3)
+    {
+        heroArt.Add(new[] { "Smartphones", "Laptops", "Headphones" }[heroArt.Count]);
+    }
 }
 
 <section class="hero">
-    <h1 class="display-6 fw-bold">Find the right gadget at the best price</h1>
-    <p class="lead mb-4">Compare specifications side by side and see what every store charges, in one place.</p>
-    <form class="hero-search" role="search" method="get" asp-controller="Gadgets" asp-action="Index">
-        <label class="visually-hidden" for="hero-q">Search gadgets</label>
-        <input class="form-control form-control-lg" type="search" id="hero-q" name="q" placeholder="Try “noise cancelling” or “Pixel”" maxlength="100" />
-        <button class="btn btn-light btn-lg" type="submit">Search</button>
-    </form>
-    @if (Model.Categories.Count > 0)
-    {
-        <nav class="category-chips mt-4" aria-label="Categories">
+    <div class="row align-items-center g-5">
+        <div class="col-lg-7">
+            <span class="hero-eyebrow">
+                <span class="pulse-dot" aria-hidden="true"></span>
+                Specs and store prices, side by side
+            </span>
+            <h1 class="hero-title">Find the right gadget at the <span class="text-gradient">best price</span></h1>
+            <p class="hero-lead">Compare specifications side by side and see what every store charges, in one place. No sign-up, no clutter.</p>
+            <form class="hero-search" role="search" method="get" asp-controller="Gadgets" asp-action="Index">
+                <label class="visually-hidden" for="hero-q">Search gadgets</label>
+                <svg class="search-icon" viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7" /><path d="m20 20-3.5-3.5" /></svg>
+                <input class="form-control" type="search" id="hero-q" name="q" placeholder="Try “noise cancelling” or “Pixel”" maxlength="100" />
+                <button class="btn btn-primary" type="submit">Search</button>
+            </form>
+            @if (Model.Categories.Count > 0)
+            {
+                <nav class="hero-chips" aria-label="Popular categories">
+                    <span class="hero-chips-label">Popular:</span>
+                    @foreach (var c in Model.Categories)
+                    {
+                        <a class="chip" asp-controller="Gadgets" asp-action="Index" asp-route-category="@c.Name">@c.Name</a>
+                    }
+                </nav>
+            }
+            <dl class="hero-stats">
+                <div><dt>Gadgets</dt><dd>@totalGadgets.ToString("N0")</dd></div>
+                <div><dt>Categories</dt><dd>@Model.Categories.Count</dd></div>
+                <div><dt>Compare up to</dt><dd>@CompareList.MaxItems at once</dd></div>
+            </dl>
+        </div>
+        <div class="col-lg-5 d-none d-lg-block" aria-hidden="true">
+            <div class="hero-art">
+                <img class="hero-tile hero-tile-1" src="@Url.Content(CategoryArt.PathFor(heroArt[0]))" alt="" width="300" height="300" />
+                <img class="hero-tile hero-tile-2" src="@Url.Content(CategoryArt.PathFor(heroArt[1]))" alt="" width="300" height="300" />
+                <img class="hero-tile hero-tile-3" src="@Url.Content(CategoryArt.PathFor(heroArt[2]))" alt="" width="300" height="300" />
+                <div class="hero-badge hero-badge-1">
+                    <span class="hero-badge-icon">✓</span>
+                    <span><strong>Lowest price</strong><small>found across stores</small></span>
+                </div>
+                <div class="hero-badge hero-badge-2">
+                    <span class="hero-badge-icon hero-badge-icon-alt">⇄</span>
+                    <span><strong>Specs compared</strong><small>row by row</small></span>
+                </div>
+            </div>
+        </div>
+    </div>
+</section>
+
+@if (Model.Categories.Count > 0)
+{
+    <section class="mb-5" aria-labelledby="cat-heading">
+        <div class="section-head">
+            <div>
+                <p class="section-eyebrow">Browse</p>
+                <h2 id="cat-heading" class="section-title">Shop by category</h2>
+            </div>
+            <a class="see-all" asp-controller="Gadgets" asp-action="Index">All gadgets <span aria-hidden="true">→</span></a>
+        </div>
+        <div class="row row-cols-2 row-cols-md-3 row-cols-xl-5 g-3">
             @foreach (var c in Model.Categories)
             {
-                <a class="chip" asp-controller="Gadgets" asp-action="Index" asp-route-category="@c.Name">@c.Name <span>@c.Count</span></a>
+                <div class="col">
+                    <a class="cat-tile @CategoryArt.ClassFor(c.Name)" asp-controller="Gadgets" asp-action="Index" asp-route-category="@c.Name">
+                        <img src="@Url.Content(CategoryArt.PathFor(c.Name))" alt="" width="300" height="300" loading="lazy" />
+                        <span class="cat-tile-body">
+                            <span class="cat-tile-name">@c.Name</span>
+                            <span class="cat-tile-count">@c.Count @(c.Count == 1 ? "gadget" : "gadgets")</span>
+                        </span>
+                    </a>
+                </div>
             }
-        </nav>
-    }
-</section>
+        </div>
+    </section>
+}
 
 @if (Model.Featured.Count > 0)
 {
     <section class="mb-5" aria-labelledby="featured-heading">
-        <div class="d-flex justify-content-between align-items-baseline mb-3">
-            <h2 id="featured-heading" class="h4 mb-0">Featured gadgets</h2>
-            <a asp-controller="Gadgets" asp-action="Index">See all</a>
+        <div class="section-head">
+            <div>
+                <p class="section-eyebrow">Editor's picks</p>
+                <h2 id="featured-heading" class="section-title">Featured gadgets</h2>
+            </div>
+            <a class="see-all" asp-controller="Gadgets" asp-action="Index">See all <span aria-hidden="true">→</span></a>
         </div>
-        <div class="row row-cols-1 row-cols-sm-2 row-cols-lg-4 g-3">
+        <div class="row row-cols-1 row-cols-sm-2 row-cols-lg-4 g-4">
             @foreach (var card in Model.Featured)
             {
                 <div class="col"><partial name="_GadgetCard" model="card" /></div>
@@ -42,11 +108,14 @@
 @if (Model.Latest.Count > 0)
 {
     <section class="mb-5" aria-labelledby="latest-heading">
-        <div class="d-flex justify-content-between align-items-baseline mb-3">
-            <h2 id="latest-heading" class="h4 mb-0">Recently added</h2>
-            <a asp-controller="Gadgets" asp-action="Index" asp-route-sort="@CatalogSort.Newest">See all</a>
+        <div class="section-head">
+            <div>
+                <p class="section-eyebrow">Just in</p>
+                <h2 id="latest-heading" class="section-title">Recently added</h2>
+            </div>
+            <a class="see-all" asp-controller="Gadgets" asp-action="Index" asp-route-sort="@CatalogSort.Newest">See all <span aria-hidden="true">→</span></a>
         </div>
-        <div class="row row-cols-1 row-cols-sm-2 row-cols-lg-4 g-3">
+        <div class="row row-cols-1 row-cols-sm-2 row-cols-lg-4 g-4">
             @foreach (var card in Model.Latest)
             {
                 <div class="col"><partial name="_GadgetCard" model="card" /></div>
@@ -56,29 +125,48 @@
 }
 else
 {
-    <div class="empty-state">
+    <div class="empty-state mb-5">
+        <div class="empty-icon" aria-hidden="true">📦</div>
         <h2 class="h5">No gadgets yet</h2>
         <p class="text-muted mb-0">The catalog is empty. Gadgets will appear here once they are added.</p>
     </div>
 }
 
 <section class="how-it-works" aria-labelledby="how-heading">
-    <h2 id="how-heading" class="h4 mb-4">How @SiteConfig.Value.Name works</h2>
+    <div class="text-center mb-4 mb-lg-5">
+        <p class="section-eyebrow">Simple by design</p>
+        <h2 id="how-heading" class="section-title">How @SiteConfig.Value.Name works</h2>
+    </div>
     <div class="row g-4">
         <div class="col-md-4">
-            <div class="step-num">1</div>
-            <h3 class="h6">Find a gadget</h3>
-            <p class="text-muted">Search or filter by category, brand and price.</p>
+            <div class="step">
+                <div class="step-icon" aria-hidden="true">
+                    <svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="7" /><path d="m20 20-3.5-3.5" /></svg>
+                </div>
+                <span class="step-num">Step 1</span>
+                <h3 class="step-title">Find a gadget</h3>
+                <p>Search or filter by category, brand and price.</p>
+            </div>
         </div>
         <div class="col-md-4">
-            <div class="step-num">2</div>
-            <h3 class="h6">Compare specs</h3>
-            <p class="text-muted">Add up to @CompareList.MaxItems gadgets and see their specifications side by side.</p>
+            <div class="step">
+                <div class="step-icon" aria-hidden="true">
+                    <svg viewBox="0 0 24 24"><path d="M8 3v18M16 3v18M3 8h5M16 16h5M3 16h5M16 8h5" /></svg>
+                </div>
+                <span class="step-num">Step 2</span>
+                <h3 class="step-title">Compare specs</h3>
+                <p>Add up to @CompareList.MaxItems gadgets and see their specifications side by side.</p>
+            </div>
         </div>
         <div class="col-md-4">
-            <div class="step-num">3</div>
-            <h3 class="h6">Buy where it's cheapest</h3>
-            <p class="text-muted">See the price at every store, then buy directly from the retailer.</p>
+            <div class="step">
+                <div class="step-icon" aria-hidden="true">
+                    <svg viewBox="0 0 24 24"><path d="M20.6 13.4 13.4 20.6a2 2 0 0 1-2.8 0L3 13V3h10l7.6 7.6a2 2 0 0 1 0 2.8Z" /><circle cx="7.5" cy="7.5" r="1.5" /></svg>
+                </div>
+                <span class="step-num">Step 3</span>
+                <h3 class="step-title">Buy where it's cheapest</h3>
+                <p>See the price at every store, then buy directly from the retailer.</p>
+            </div>
         </div>
     </div>
 </section>

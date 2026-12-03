@@ -93,16 +93,16 @@ namespace Shoppky.Services
         public async Task<IReadOnlyList<FacetCount>> GetCategoriesAsync(CancellationToken ct = default) =>
             await Published
                 .GroupBy(p => p.Category)
+                .OrderBy(g => g.Key) // order before projecting: EF can't translate members of a constructor projection
                 .Select(g => new FacetCount(g.Key, g.Count()))
-                .OrderBy(f => f.Name)
                 .ToListAsync(ct);
 
         public async Task<IReadOnlyList<FacetCount>> GetBrandsAsync(CancellationToken ct = default) =>
             await Published
                 .Where(p => p.Brand != null)
                 .GroupBy(p => p.Brand!)
+                .OrderBy(g => g.Key)
                 .Select(g => new FacetCount(g.Key, g.Count()))
-                .OrderBy(f => f.Name)
                 .ToListAsync(ct);
 
         public async Task<HomeViewModel> GetHomeAsync(IReadOnlyList<int> compareIds, CancellationToken ct = default)

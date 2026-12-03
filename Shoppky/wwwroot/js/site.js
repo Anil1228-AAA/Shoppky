@@ -22,6 +22,10 @@
         if (img && img.tagName === 'IMG' && img.dataset.fallback && !img.dataset.fellBack) {
             img.dataset.fellBack = '1';
             img.src = img.dataset.fallback;
+            // The fallback is a full-bleed illustration, not a product photo on white.
+            if (img.parentElement && img.parentElement.classList.contains('has-photo')) {
+                img.parentElement.classList.replace('has-photo', 'is-art');
+            }
         }
     }, true);
 

@@ -1,0 +1,18 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="300" height="300" viewBox="0 0 300 300" role="img" aria-label="Headphones">
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#fff1f2"/><stop offset="1" stop-color="#fbcfe8"/></linearGradient>
+    <linearGradient id="cup" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#fb7185"/><stop offset="1" stop-color="#be185d"/></linearGradient>
+  </defs>
+  <rect width="300" height="300" fill="url(#bg)"/>
+  <circle cx="232" cy="66" r="58" fill="#fff" opacity=".5"/>
+  <circle cx="56" cy="242" r="44" fill="#fff" opacity=".4"/>
+  <ellipse cx="150" cy="248" rx="96" ry="8" fill="#831843" opacity=".14"/>
+  <path d="M84 168 V142 A66 66 0 0 1 216 142 V168" fill="none" stroke="#4c0519" stroke-width="15" stroke-linecap="round"/>
+  <path d="M96 150 A54 54 0 0 1 204 150" fill="none" stroke="#fda4af" stroke-width="4" stroke-linecap="round" opacity=".7"/>
+  <rect x="62" y="150" width="46" height="84" rx="22" fill="url(#cup)"/>
+  <rect x="192" y="150" width="46" height="84" rx="22" fill="url(#cup)"/>
+  <rect x="100" y="160" width="14" height="64" rx="7" fill="#4c0519"/>
+  <rect x="186" y="160" width="14" height="64" rx="7" fill="#4c0519"/>
+  <rect x="74" y="168" width="8" height="30" rx="4" fill="#fff" opacity=".45"/>
+  <rect x="204" y="168" width="8" height="30" rx="4" fill="#fff" opacity=".45"/>
+</svg>
