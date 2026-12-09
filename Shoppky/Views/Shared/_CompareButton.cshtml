@@ -8,7 +8,7 @@
       data-add-url="@Url.Action("Add", "Compare")" data-remove-url="@Url.Action("Remove", "Compare")">
     <input type="hidden" name="id" value="@Model.Id" />
     <input type="hidden" name="returnUrl" value="@returnUrl" />
-    <button type="submit" class="btn @(Model.InCompare ? "btn-secondary" : "btn-outline-secondary") @Model.Size"
+    <button type="submit" class="btn btn-compare @(Model.InCompare ? "btn-secondary" : "btn-outline-secondary") @Model.Size"
             aria-pressed="@(Model.InCompare ? "true" : "false")">
         @(Model.InCompare ? "✓ In compare" : "+ Compare")
     </button>

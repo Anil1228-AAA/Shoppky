@@ -1,0 +1,19 @@
+@model string
+@* The brand mark: a shopping bag with a price tick. Decorative; the brand name is always shown next to it.
+   The model is a suffix that keeps the gradient id unique when the mark appears more than once on a page. *@
+@{
+    var gradId = "logo-grad-" + Model;
+}
+<svg class="logo-mark" viewBox="0 0 40 40" aria-hidden="true">
+    <defs>
+        <linearGradient id="@gradId" x1="0" y1="0" x2="1" y2="1">
+            <stop offset="0" stop-color="#6366f1" />
+            <stop offset=".55" stop-color="#8b5cf6" />
+            <stop offset="1" stop-color="#ec4899" />
+        </linearGradient>
+    </defs>
+    <rect width="40" height="40" rx="11" fill="url(#@gradId)" />
+    <path d="M12 15h16l-1.4 14.2a2 2 0 0 1-2 1.8H15.4a2 2 0 0 1-2-1.8Z" fill="#fff" />
+    <path d="M16 15v-1.5a4 4 0 0 1 8 0V15" fill="none" stroke="#fff" stroke-width="2.4" stroke-linecap="round" />
+    <path d="m16.5 22.5 2.5 2.5 4.5-5" fill="none" stroke="#7c3aed" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" />
+</svg>

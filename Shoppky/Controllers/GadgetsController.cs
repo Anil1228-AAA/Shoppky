@@ -63,8 +63,22 @@ namespace Shoppky.Controllers
             {
                 try
                 {
-                    await _db.Offers.Where(o => o.Id == offerId)
-                        .ExecuteUpdateAsync(s => s.SetProperty(o => o.ClickCount, o => o.ClickCount + 1), ct);
+                    if (_db.Database.IsRelational())
+                    {
+                        // Atomic increment in SQL, safe under concurrent clicks.
+                        await _db.Offers.Where(o => o.Id == offerId)
+                            .ExecuteUpdateAsync(s => s.SetProperty(o => o.ClickCount, o => o.ClickCount + 1), ct);
+                    }
+                    else
+                    {
+                        // The in-memory provider has no ExecuteUpdate.
+                        var tracked = await _db.Offers.FindAsync(new object[] { offerId }, ct);
+                        if (tracked != null)
+                        {
+                            tracked.ClickCount++;
+                            await _db.SaveChangesAsync(ct);
+                        }
+                    }
                 }
                 catch (Exception ex) when (ex is not OperationCanceledException)
                 {

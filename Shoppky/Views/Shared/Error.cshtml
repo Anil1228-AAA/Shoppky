@@ -3,11 +3,11 @@
     ViewData["Title"] = Model.Title;
     ViewData["Robots"] = "noindex";
 }
-<div class="empty-state">
-    <p class="display-6 text-muted mb-2">@Model.StatusCode</p>
+<div class="error-page">
+    <p class="error-code">@Model.StatusCode</p>
     <h1 class="h3">@Model.Title</h1>
     <p class="text-muted">@Model.Message</p>
-    <div class="d-flex gap-2 justify-content-center">
+    <div class="d-flex flex-wrap gap-2 justify-content-center">
         <a class="btn btn-primary" href="/">Go to home page</a>
         <a class="btn btn-outline-secondary" asp-controller="Gadgets" asp-action="Index">Browse gadgets</a>
     </div>

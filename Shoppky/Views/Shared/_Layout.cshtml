@@ -38,51 +38,82 @@
 </head>
 <body>
     <a class="visually-hidden-focusable skip-link" href="#main">Skip to content</a>
-    <header>
+    <header class="site-header">
         <nav class="navbar navbar-expand-lg site-nav">
             <div class="container">
-                <a class="navbar-brand fw-bold" href="/">@site.Name</a>
+                <a class="navbar-brand brand" href="/">
+                    <partial name="_LogoMark" model='"nav"' />
+                    <span class="brand-name">@site.Name</span>
+                </a>
                 <button class="navbar-toggler" type="button" data-bs-toggle="collapse" data-bs-target="#mainNav"
                         aria-controls="mainNav" aria-expanded="false" aria-label="Toggle navigation">
                     <span class="navbar-toggler-icon"></span>
                 </button>
                 <div class="collapse navbar-collapse" id="mainNav">
-                    <ul class="navbar-nav me-auto">
+                    <ul class="navbar-nav me-auto ms-lg-3 gap-lg-1">
                         <li class="nav-item">
-                            <a class="nav-link @(path.StartsWith("/gadgets") ? "active" : null)" asp-controller="Gadgets" asp-action="Index">All gadgets</a>
+                            <a class="nav-link @(path.StartsWith("/gadgets") ? "active" : null)" asp-controller="Gadgets" asp-action="Index">
+                                <svg class="nav-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 4h7v7H4zM13 4h7v7h-7zM4 13h7v7H4zM13 13h7v7h-7z" /></svg>
+                                All gadgets
+                            </a>
                         </li>
                         <li class="nav-item">
                             <a class="nav-link @(path.StartsWith("/compare") ? "active" : null)" asp-controller="Compare" asp-action="Index">
+                                <svg class="nav-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M8 3v18M16 3v18M3 8h5M16 16h5M3 16h5M16 8h5" /></svg>
                                 Compare
-                                <span class="badge rounded-pill text-bg-primary" id="compare-count" data-count="@compareCount" hidden="@(compareCount == 0)">@compareCount</span>
+                                <span class="badge rounded-pill compare-badge" id="compare-count" data-count="@compareCount" hidden="@(compareCount == 0)">@compareCount</span>
                             </a>
                         </li>
                     </ul>
-                    <form class="d-flex nav-search" role="search" method="get" asp-controller="Gadgets" asp-action="Index">
+                    <form class="nav-search" role="search" method="get" asp-controller="Gadgets" asp-action="Index">
                         <label class="visually-hidden" for="nav-q">Search gadgets</label>
-                        <input class="form-control" type="search" id="nav-q" name="q" placeholder="Search phones, laptops…" maxlength="100" value="@Context.Request.Query["q"]" />
-                        <button class="btn btn-primary ms-2" type="submit">Search</button>
+                        <div class="search-field">
+                            <svg class="search-icon" viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7" /><path d="m20 20-3.5-3.5" /></svg>
+                            <input class="form-control" type="search" id="nav-q" name="q" placeholder="Search phones, laptops…" maxlength="100" value="@Context.Request.Query["q"]" />
+                            <button class="btn btn-primary btn-sm" type="submit">Search</button>
+                        </div>
                     </form>
                 </div>
             </div>
         </nav>
     </header>
 
-    <main id="main" class="container py-4">
+    <main id="main" class="container py-4 py-lg-5">
         <partial name="_StatusMessages" />
         @RenderBody()
     </main>
 
     <footer class="site-footer">
         <div class="container">
-            <p class="mb-2">
+            <div class="row g-4 footer-top">
+                <div class="col-lg-5">
+                    <a class="brand brand-footer" href="/">
+                        <partial name="_LogoMark" model='"footer"' />
+                        <span class="brand-name">@site.Name</span>
+                    </a>
+                    <p class="footer-tagline">@site.Tagline</p>
+                </div>
+                <div class="col-6 col-lg-2 offset-lg-1">
+                    <h2 class="footer-heading">Explore</h2>
+                    <ul class="footer-links">
+                        <li><a asp-controller="Gadgets" asp-action="Index">All gadgets</a></li>
+                        <li><a asp-controller="Gadgets" asp-action="Index" asp-route-sort="@CatalogSort.Newest">New arrivals</a></li>
+                        <li><a asp-controller="Compare" asp-action="Index">Compare</a></li>
+                    </ul>
+                </div>
+                <div class="col-6 col-lg-2">
+                    <h2 class="footer-heading">About</h2>
+                    <ul class="footer-links">
+                        <li><a asp-controller="Home" asp-action="Privacy">Privacy</a></li>
+                        <li><a asp-controller="Home" asp-action="Privacy" asp-fragment="affiliate">Affiliate disclosure</a></li>
+                    </ul>
+                </div>
+            </div>
+            <p class="footer-disclosure">
                 <strong>Affiliate disclosure:</strong> @site.Name may earn a commission when you buy through links on this site,
                 at no extra cost to you. Prices and availability change often. Check the store's page before you buy.
             </p>
-            <p class="mb-0">
-                &copy; @DateTime.UtcNow.Year @site.Name ·
-                <a asp-controller="Home" asp-action="Privacy">Privacy</a>
-            </p>
+            <p class="footer-copy mb-0">&copy; @DateTime.UtcNow.Year @site.Name. All prices in @Prices.CurrencyCode.</p>
         </div>
     </footer>
 

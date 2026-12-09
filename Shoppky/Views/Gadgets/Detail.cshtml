@@ -4,7 +4,7 @@
     var best = Model.BestOffer;
     var baseUrl = SiteConfig.Value.BaseUrl?.TrimEnd('/') ?? $"{Context.Request.Scheme}://{Context.Request.Host}";
     var canonical = baseUrl + Url.Action("Detail", "Gadgets", new { id = p.Id, slug = Model.Slug });
-    var placeholder = Url.Content("~/img/placeholder.svg");
+    var placeholder = Url.Content(CategoryArt.PathFor(p.Category));
 
     ViewData["Title"] = p.Name;
     ViewData["Description"] = p.Summary ?? $"{p.Name}: specifications and prices from every store.";
@@ -64,23 +64,29 @@
 
 <div class="row g-4 mb-5">
     <div class="col-md-5">
-        <div class="detail-image">
+        <div class="detail-image @(p.ImageUrl != null ? "has-photo" : "is-art")">
             <img src="@(p.ImageUrl ?? placeholder)" data-fallback="@placeholder" alt="@p.Name" width="500" height="500" />
         </div>
     </div>
     <div class="col-md-7">
-        <div class="text-muted mb-1">@p.Brand · @p.Category</div>
-        <h1 class="h3">@p.Name</h1>
+        <div class="detail-meta">
+            @if (p.Brand != null)
+            {
+                <span class="gadget-brand">@p.Brand</span>
+            }
+            <a class="cat-tag cat-tag-inline @CategoryArt.ClassFor(p.Category)" asp-action="Index" asp-route-category="@p.Category">@p.Category</a>
+        </div>
+        <h1 class="detail-title">@p.Name</h1>
         <div class="mb-3"><partial name="_Rating" model="(p.Rating, p.ReviewCount)" /></div>
         @if (p.Summary != null)
         {
-            <p class="lead">@p.Summary</p>
+            <p class="detail-summary">@p.Summary</p>
         }
 
         <div class="best-price-box">
             @if (best != null)
             {
-                <div class="small text-muted">Best price</div>
+                <div class="price-label">Best price</div>
                 <div class="d-flex flex-wrap align-items-baseline gap-2">
                     <span class="price price-lg">@Prices.Format(best.Price)</span>
                     @if (best.OriginalPrice > best.Price)
@@ -88,7 +94,11 @@
                         <span class="text-muted text-decoration-line-through">@Prices.Format(best.OriginalPrice)</span>
                         <span class="badge text-bg-success">@Math.Round((1 - best.Price / best.OriginalPrice.Value) * 100)% off</span>
                     }
-                    <span class="text-muted">at <strong>@best.Store?.Name</strong></span>
+                </div>
+                <div class="best-store">at <strong>@best.Store?.Name</strong>@if (inStock.Count > 1)
+                    {
+                        <span> · lowest of @inStock.Count stores in stock</span>
+                    }
                 </div>
                 <div class="d-flex flex-wrap gap-2 mt-3">
                     <a class="btn btn-success btn-lg" asp-action="Go" asp-route-offerId="@best.Id" target="_blank" rel="sponsored nofollow noopener">
@@ -107,14 +117,14 @@
 </div>
 
 <section class="mb-5" aria-labelledby="prices-heading">
-    <h2 id="prices-heading" class="h4 mb-3">Price comparison</h2>
+    <h2 id="prices-heading" class="section-title mb-3">Price comparison</h2>
     @if (Model.Offers.Count == 0)
     {
         <p class="text-muted">No stores are listing this gadget right now.</p>
     }
     else
     {
-        <div class="table-responsive">
+        <div class="table-responsive table-card">
             <table class="table align-middle price-table">
                 <thead>
                     <tr>
@@ -148,7 +158,9 @@
                                     <div class="small text-muted">+@Prices.Format(o.Price - best.Price)</div>
                                 }
                             </td>
-                            <td class="d-none d-sm-table-cell">@(o.InStock ? "In stock" : "Out of stock")</td>
+                            <td class="d-none d-sm-table-cell">
+                                <span class="stock @(o.InStock ? "stock-in" : "stock-out")">@(o.InStock ? "In stock" : "Out of stock")</span>
+                            </td>
                             <td class="d-none d-md-table-cell small text-muted">
                                 <time datetime="@o.LastCheckedAt.ToString("O")">@o.LastCheckedAt.ToString("d MMM yyyy")</time>
                             </td>
@@ -163,20 +175,20 @@
                 </tbody>
             </table>
         </div>
-        <p class="small text-muted">Prices are checked periodically and may have changed. Confirm the final price on the store's website.</p>
+        <p class="small text-muted mt-2">Prices are checked periodically and may have changed. Confirm the final price on the store's website.</p>
     }
 </section>
 
 @if (Model.SpecGroups.Count > 0)
 {
     <section class="mb-5" aria-labelledby="specs-heading">
-        <h2 id="specs-heading" class="h4 mb-3">Specifications</h2>
+        <h2 id="specs-heading" class="section-title mb-3">Specifications</h2>
         <div class="row g-4">
             @foreach (var group in Model.SpecGroups)
             {
                 <div class="col-md-6">
-                    <table class="table table-sm spec-table">
-                        <caption class="caption-top fw-semibold text-body">@group.Name</caption>
+                    <table class="table table-sm spec-table mb-0">
+                        <caption class="caption-top">@group.Name</caption>
                         <tbody>
                             @foreach (var s in group.Specs)
                             {
@@ -196,7 +208,7 @@
 @if (!string.IsNullOrWhiteSpace(p.Description) && p.Description != p.Summary)
 {
     <section class="mb-5 prose" aria-labelledby="about-heading">
-        <h2 id="about-heading" class="h4 mb-3">About this gadget</h2>
+        <h2 id="about-heading" class="section-title mb-3">About this gadget</h2>
         @foreach (var para in p.Description.Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))
         {
             <p>@para</p>
@@ -207,8 +219,8 @@
 @if (Model.Related.Count > 0)
 {
     <section aria-labelledby="related-heading">
-        <h2 id="related-heading" class="h4 mb-3">More in @p.Category</h2>
-        <div class="row row-cols-1 row-cols-sm-2 row-cols-lg-4 g-3">
+        <h2 id="related-heading" class="section-title mb-3">More in @p.Category</h2>
+        <div class="row row-cols-1 row-cols-sm-2 row-cols-lg-4 g-4">
             @foreach (var card in Model.Related)
             {
                 <div class="col"><partial name="_GadgetCard" model="card" /></div>

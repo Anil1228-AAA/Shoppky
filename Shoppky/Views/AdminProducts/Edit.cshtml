@@ -161,7 +161,6 @@
                 else
                 {
                     <form method="post" asp-action="AddOffer" asp-route-id="@f.Id" class="offer-row offer-new">
-                        <div asp-validation-summary="None" class="text-danger small"></div>
                         <div class="row g-2">
                             <div class="col-md-4">
                                 <label asp-for="NewOffer.StoreId" class="form-label small"></label>
@@ -172,20 +171,24 @@
                                         <option value="@s.Id">@s.Name@(s.IsActive ? "" : " (inactive)")</option>
                                     }
                                 </select>
+                                <span asp-validation-for="NewOffer.StoreId" class="text-danger small"></span>
                             </div>
                             <div class="col-6 col-md-4">
                                 <label asp-for="NewOffer.Price" class="form-label small"></label>
                                 <input name="NewOffer.Price" id="NewOffer_Price" class="form-control form-control-sm" type="number" step="0.01" min="0.01" required
                                        value="@(Model.NewOffer.Price > 0 ? Model.NewOffer.Price.ToString("0.##", inv) : null)" />
+                                <span asp-validation-for="NewOffer.Price" class="text-danger small"></span>
                             </div>
                             <div class="col-6 col-md-4">
                                 <label asp-for="NewOffer.OriginalPrice" class="form-label small"></label>
                                 <input name="NewOffer.OriginalPrice" id="NewOffer_OriginalPrice" class="form-control form-control-sm" type="number" step="0.01" min="0.01"
                                        value="@Model.NewOffer.OriginalPrice?.ToString("0.##", inv)" />
+                                <span asp-validation-for="NewOffer.OriginalPrice" class="text-danger small"></span>
                             </div>
                             <div class="col-12">
                                 <label asp-for="NewOffer.Url" class="form-label small"></label>
                                 <input asp-for="NewOffer.Url" class="form-control form-control-sm" type="url" placeholder="https://… (affiliate or product link)" />
+                                <span asp-validation-for="NewOffer.Url" class="text-danger small"></span>
                             </div>
                         </div>
                         <div class="d-flex justify-content-between align-items-center mt-2">

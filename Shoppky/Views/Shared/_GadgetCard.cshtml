@@ -2,27 +2,38 @@
 @{
     var compareIds = ViewData["CompareIds"] as IReadOnlyList<int> ?? Array.Empty<int>();
     var url = Url.Action("Detail", "Gadgets", new { id = Model.Id, slug = Model.Slug });
+    var art = Url.Content(CategoryArt.PathFor(Model.Category));
+    var hasPhoto = Model.ImageUrl != null;
 }
-<article class="card gadget-card h-100">
-    <a href="@url" class="gadget-card-img">
-        <img src="@(Model.ImageUrl ?? Url.Content("~/img/placeholder.svg"))" data-fallback="@Url.Content("~/img/placeholder.svg")"
-             alt="@Model.Name" loading="lazy" width="300" height="300" />
+<article class="gadget-card h-100">
+    @* The title link below is the accessible link; this image link duplicates it for mouse users. *@
+    <a href="@url" class="gadget-card-img @(hasPhoto ? "has-photo" : "is-art")" tabindex="-1" aria-hidden="true">
+        <img src="@(Model.ImageUrl ?? art)" data-fallback="@art" alt="" loading="lazy" width="300" height="300" />
+        <span class="cat-tag @CategoryArt.ClassFor(Model.Category)">@Model.Category</span>
     </a>
-    <div class="card-body d-flex flex-column">
-        <div class="small text-muted mb-1">@Model.Brand · @Model.Category</div>
-        <h3 class="h6 card-title"><a href="@url">@Model.Name</a></h3>
-        <div class="small mb-2"><partial name="_Rating" model="(Model.Rating, Model.ReviewCount)" /></div>
-        <div class="mt-auto">
+    <div class="gadget-card-body">
+        @if (Model.Brand != null)
+        {
+            <div class="gadget-brand">@Model.Brand</div>
+        }
+        <h3 class="gadget-title"><a href="@url">@Model.Name</a></h3>
+        <div class="gadget-rating"><partial name="_Rating" model="(Model.Rating, Model.ReviewCount)" /></div>
+        <div class="gadget-card-foot">
             @if (Model.BestPrice.HasValue)
             {
-                <div class="price">@Prices.Format(Model.BestPrice.Value)</div>
-                <div class="small text-muted mb-2">Lowest of @Model.StoreCount @(Model.StoreCount == 1 ? "store" : "stores")</div>
+                <div class="d-flex align-items-end justify-content-between gap-2">
+                    <div>
+                        <div class="price-label">Best price</div>
+                        <div class="price">@Prices.Format(Model.BestPrice.Value)</div>
+                    </div>
+                    <span class="store-count">@Model.StoreCount @(Model.StoreCount == 1 ? "store" : "stores")</span>
+                </div>
             }
             else
             {
-                <div class="text-muted mb-2">Currently out of stock</div>
+                <div class="oos">Currently out of stock</div>
             }
-            <div class="d-flex gap-2">
+            <div class="d-flex gap-2 mt-3">
                 <a href="@url" class="btn btn-primary btn-sm flex-grow-1">Compare prices</a>
                 <partial name="_CompareButton" model='(Model.Id, compareIds.Contains(Model.Id), "btn-sm")' />
             </div>

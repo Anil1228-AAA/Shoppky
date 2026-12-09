@@ -58,7 +58,13 @@ namespace Shoppky.Data
 
         public async Task InitializeAsync(CancellationToken ct = default)
         {
-            if (_dbOptions.MigrateOnStartup)
+            if (!_db.Database.IsRelational())
+            {
+                // In-memory store: there is nothing to migrate, just build the model.
+                _logger.LogInformation("Using the in-memory database. Data is not saved and resets when the app restarts");
+                await _db.Database.EnsureCreatedAsync(ct);
+            }
+            else if (_dbOptions.MigrateOnStartup)
             {
                 _logger.LogInformation("Applying database migrations");
                 await _db.Database.MigrateAsync(ct);
