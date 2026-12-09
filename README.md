@@ -55,9 +55,19 @@ dotnet run --launch-profile http
 
 ## Using SQL Server
 
-Set `Database:Provider` to `SqlServer` (or remove it) and provide
-`ConnectionStrings:DefaultConnection`. EF Core migrations are in `Shoppky/Migrations` and are
-applied on startup when `Database:MigrateOnStartup` is `true`.
+Each device keeps its own settings in `Shoppky/appsettings.Local.json`, which git ignores, so
+passwords and connection strings are never committed:
+
+1. Copy `Shoppky/appsettings.Local.example.json` to `Shoppky/appsettings.Local.json`.
+2. Edit the connection string if needed, and set `SeedAdmin:Password` (10+ characters).
+3. Run the app. On first start it creates the database and tables (EF Core migrations in
+   `Shoppky/Migrations`), adds sample gadgets, and creates the admin account with that password.
+
+The admin password is used only when no active admin exists, which is the case for a new
+database. After that, change it in the admin panel (**/admin/account**). Editing the file no
+longer changes it.
+
+Settings from environment variables (for example `SeedAdmin__Password`) override the file.
 
 ## Front-end libraries
 

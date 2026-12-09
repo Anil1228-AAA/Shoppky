@@ -3,6 +3,9 @@
 ##
 ## Get latest from https://github.com/github/gitignore/blob/master/VisualStudio.gitignore
 
+# Per-device settings (connection string, admin password): never commit
+appsettings.Local.json
+
 # User-specific files
 *.rsuser
 *.suo

@@ -12,6 +12,14 @@ using Shoppky.Services;
 
 var builder = WebApplication.CreateBuilder(args);
 
+// Per-device settings (connection string, admin password) that are never committed.
+// Copy appsettings.Local.example.json to appsettings.Local.json on each machine.
+// Environment variables and command-line arguments are added again so they still win.
+builder.Configuration
+    .AddJsonFile("appsettings.Local.json", optional: true, reloadOnChange: true)
+    .AddEnvironmentVariables()
+    .AddCommandLine(args);
+
 // ---------- Configuration ----------
 builder.Services.Configure<SiteOptions>(builder.Configuration.GetSection(SiteOptions.Section));
 builder.Services.Configure<DatabaseOptions>(builder.Configuration.GetSection(DatabaseOptions.Section));
