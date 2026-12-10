@@ -1,0 +1,13 @@
+@{
+    ViewData["Title"] = "Price alert not found";
+    ViewData["Robots"] = "noindex, nofollow";
+}
+<article class="page-card prose alert-page">
+    <h1 class="h3 mb-3">@ViewData["Title"]</h1>
+    <p>
+        This alert has ended or its link has expired, and we've deleted it along with your email address.
+        You won't get any emails about it, and there's nothing else you need to do.
+    </p>
+    <p>To be told about a price drop again, set a new alert on the gadget's page.</p>
+    <p class="mb-0"><a asp-controller="Gadgets" asp-action="Index">Browse gadgets</a></p>
+</article>

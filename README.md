@@ -79,6 +79,31 @@ longer changes it.
 
 Settings from environment variables (for example `SeedAdmin__Password`) override the file.
 
+## Personal data
+
+Reviews (name and text) and price alerts (email address) are the only personal data the site keeps.
+A background job deletes what is no longer needed (settings in the `DataRetention` section):
+
+- price alerts never confirmed: after `PriceAlerts:ConfirmWithinDays` (7 days);
+- price alerts sent or cancelled: after `DataRetention:EndedAlertDays` (30 days);
+- rejected reviews: after `DataRetention:RejectedReviewDays` (30 days).
+
+The privacy page (`/privacy`) reads these values, so it stays accurate when you change them. Set
+`Site:ContactEmail` to show visitors an address for removal requests.
+
+## Roadmap
+
+Not built yet, roughly in order of value:
+
+- **Automatic price updates** from store APIs or affiliate feeds (today: admin form and CSV import).
+- **Affiliate tags** per store, added to outbound `/go/{id}` links.
+- **Click analytics** per day, with bot and repeat-click filtering (today: one counter per offer).
+- **Tests and CI**: unit tests for CSV import, compare rows, price history and alerts; integration
+  tests with `WebApplicationFactory`; a GitHub Actions build.
+- **Admin roles, audit log and two-factor sign-in.**
+- **Running on more than one server**: shared image storage and a single price-alert worker.
+- Category pages in the sitemap; a "my alerts" page; search suggestions.
+
 ## Front-end libraries
 
 Bootstrap 5.3.3, jQuery 3.7.1 and jQuery Validation are stored in `wwwroot/lib`, listed in

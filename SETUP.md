@@ -149,6 +149,8 @@ All of these work in Development without extra setup. Set them before putting th
 | Sending email | `Email:SmtpHost`, `SmtpPort`, `SmtpUsername`, `SmtpPassword`, `From` | empty: emails are **printed in the console** instead of sent | Fill in your mail provider's SMTP details in `appsettings.Local.json`. Outside Development, alerts stay off until SMTP is set. |
 | Alert check interval | `PriceAlerts:CheckIntervalMinutes` | 1 minute | 15 (the default) is fine. |
 | Uploaded product images | `Uploads:Path` | `App_Data/uploads` inside the project folder | Any folder that persists across deployments. Git ignores `App_Data/`. |
+| Deleting old personal data | `DataRetention:EndedAlertDays`, `RejectedReviewDays` | 30 days each | Keep or shorten. The privacy page shows whatever you set. |
+| Contact address on the privacy page | `Site:ContactEmail` | empty | An address where visitors can ask for their review or alert to be removed. |
 
 If you use the `https` launch profile, change `Site:BaseUrl` to `https://localhost:7272` in
 `appsettings.Local.json` so links in emails match.

@@ -27,6 +27,7 @@ builder.Services.Configure<SeedAdminOptions>(builder.Configuration.GetSection(Se
 builder.Services.Configure<UploadOptions>(builder.Configuration.GetSection(UploadOptions.Section));
 builder.Services.Configure<EmailOptions>(builder.Configuration.GetSection(EmailOptions.Section));
 builder.Services.Configure<PriceAlertOptions>(builder.Configuration.GetSection(PriceAlertOptions.Section));
+builder.Services.Configure<DataRetentionOptions>(builder.Configuration.GetSection(DataRetentionOptions.Section));
 
 // ---------- Data ----------
 // Database:Provider = "SqlServer" (default) or "InMemory". InMemory keeps everything in process
@@ -61,6 +62,8 @@ builder.Services.AddSingleton<ImageStore>();
 builder.Services.AddScoped<OfferCsv>();
 builder.Services.AddScoped<PriceAlertService>();
 builder.Services.AddHostedService<PriceAlertWorker>();
+builder.Services.AddScoped<DataRetentionService>();
+builder.Services.AddHostedService<DataRetentionWorker>();
 
 // Email: real SMTP when Email:SmtpHost is set, otherwise messages are only written to the log.
 var smtpConfigured = builder.Configuration.GetSection(EmailOptions.Section).Get<EmailOptions>()?.SmtpConfigured == true;

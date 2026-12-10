@@ -13,7 +13,11 @@ namespace Shoppky.ViewModels
         public string Category { get; set; } = string.Empty;
         public string? Summary { get; set; }
         public string? ImageUrl { get; set; }
+
+        /// <summary>Store ratings and approved site reviews combined, each counting once (0–5).</summary>
         public decimal Rating { get; set; }
+
+        /// <summary>Store ratings plus approved site reviews.</summary>
         public int ReviewCount { get; set; }
         public DateTime CreatedAt { get; set; }
 
@@ -228,6 +232,9 @@ namespace Shoppky.ViewModels
     public class CompareViewModel
     {
         public IReadOnlyList<Product> Products { get; init; } = Array.Empty<Product>();
+
+        /// <summary>Combined rating per product, in column order (same as on gadget cards).</summary>
+        public IReadOnlyList<(decimal Rating, int Count)> Ratings { get; init; } = Array.Empty<(decimal, int)>();
 
         /// <summary>Best in-stock offer per product, in column order.</summary>
         public IReadOnlyList<Offer?> BestOffers { get; init; } = Array.Empty<Offer?>();

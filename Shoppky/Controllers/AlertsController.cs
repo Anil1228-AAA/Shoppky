@@ -38,11 +38,17 @@ namespace Shoppky.Controllers
 
         private async Task<IActionResult> ShowAsync(string token, AlertPageAction action, AlertTokenResult? result, CancellationToken ct)
         {
+            Response.Headers["X-Robots-Tag"] = "noindex, nofollow";
+
+            // Alerts that ended or expired are deleted after a while (DataRetentionService),
+            // so an old link from an email lands here.
             var alert = await _alerts.FindAsync(token, ct);
             if (alert == null)
-                return NotFound();
+            {
+                Response.StatusCode = StatusCodes.Status404NotFound;
+                return View("Gone");
+            }
 
-            Response.Headers["X-Robots-Tag"] = "noindex, nofollow";
             return View("Manage", new AlertPageViewModel { Alert = alert, Token = token, Action = action, Result = result });
         }
     }

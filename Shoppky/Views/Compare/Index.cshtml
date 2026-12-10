@@ -97,9 +97,9 @@ else
                 </tr>
                 <tr>
                     <th scope="row">Rating</th>
-                    @foreach (var p in products)
+                    @for (var i = 0; i < products.Count; i++)
                     {
-                        <td><partial name="_Rating" model="(p.Rating, p.ReviewCount)" /></td>
+                        <td><partial name="_Rating" model="Model.Ratings[i]" /></td>
                     }
                 </tr>
 
