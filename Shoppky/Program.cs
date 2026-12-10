@@ -157,6 +157,23 @@ app.MapHealthChecks("/healthz");
 app.MapControllers() // every action declares its own route ([HttpGet("...")])
     .WithStaticAssets();
 
+// Say where settings and data come from, so a missing appsettings.Local.json is obvious.
+var localSettings = Path.Combine(app.Environment.ContentRootPath, "appsettings.Local.json");
+if (File.Exists(localSettings))
+    app.Logger.LogInformation("Loaded device settings from {Path}", localSettings);
+else
+    app.Logger.LogWarning("No device settings file at {Path}. Copy appsettings.Local.example.json there to use SQL Server", localSettings);
+
+if (dbProvider.Equals("InMemory", StringComparison.OrdinalIgnoreCase))
+{
+    app.Logger.LogWarning("Database provider: InMemory (environment {Environment}). No SQL Server database will be created", app.Environment.EnvironmentName);
+}
+else
+{
+    var sql = new Microsoft.Data.SqlClient.SqlConnectionStringBuilder(builder.Configuration.GetConnectionString("DefaultConnection"));
+    app.Logger.LogInformation("Database provider: SqlServer, server '{Server}', database '{Database}'", sql.DataSource, sql.InitialCatalog);
+}
+
 using (var scope = app.Services.CreateScope())
 {
     await scope.ServiceProvider.GetRequiredService<DbInitializer>().InitializeAsync();
