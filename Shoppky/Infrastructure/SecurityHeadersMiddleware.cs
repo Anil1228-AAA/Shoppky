@@ -17,7 +17,7 @@ namespace Shoppky.Infrastructure
             var connect = env.IsDevelopment() ? "'self' ws: wss:" : "'self'";
             _csp = string.Join("; ",
                 "default-src 'self'",
-                "img-src 'self' https: data:",
+                "img-src 'self' https: data: blob:", // blob: previews an image chosen for upload
                 "script-src 'self'",
                 "style-src 'self'",
                 "font-src 'self'",

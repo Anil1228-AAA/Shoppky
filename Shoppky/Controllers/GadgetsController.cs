@@ -1,6 +1,9 @@
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.AspNetCore.RateLimiting;
 using Microsoft.EntityFrameworkCore;
 using Shoppky.Data;
+using Shoppky.Infrastructure;
+using Shoppky.Models;
 using Shoppky.Services;
 using Shoppky.ViewModels;
 
@@ -9,12 +12,16 @@ namespace Shoppky.Controllers
     public class GadgetsController : Controller
     {
         private readonly CatalogService _catalog;
+        private readonly PriceAlertService _alerts;
+        private readonly PriceFormatter _prices;
         private readonly ShoppkyDbContext _db;
         private readonly ILogger<GadgetsController> _logger;
 
-        public GadgetsController(CatalogService catalog, ShoppkyDbContext db, ILogger<GadgetsController> logger)
+        public GadgetsController(CatalogService catalog, PriceAlertService alerts, PriceFormatter prices, ShoppkyDbContext db, ILogger<GadgetsController> logger)
         {
             _catalog = catalog;
+            _alerts = alerts;
+            _prices = prices;
             _db = db;
             _logger = logger;
         }
@@ -31,7 +38,7 @@ namespace Shoppky.Controllers
         public async Task<IActionResult> Detail(int id, string? slug, CancellationToken ct)
         {
             var isAdmin = User.Identity?.IsAuthenticated == true;
-            var model = await _catalog.GetDetailAsync(id, CompareList.Read(Request), includeUnpublished: isAdmin, ct);
+            var model = await LoadDetailAsync(id, includeUnpublished: isAdmin, ct);
             if (model == null)
                 return NotFound();
 
@@ -40,6 +47,96 @@ namespace Shoppky.Controllers
                 return RedirectToActionPermanent(nameof(Detail), new { id, slug = model.Slug });
 
             return View(model);
+        }
+
+        // ============ REVIEWS ============
+
+        [HttpPost("gadgets/{id:int}/reviews")]
+        [EnableRateLimiting(PublicForms.RateLimitPolicy)]
+        public async Task<IActionResult> AddReview(int id, [Bind(Prefix = "ReviewForm")] ReviewFormModel form, CancellationToken ct)
+        {
+            var model = await LoadDetailAsync(id, includeUnpublished: false, ct);
+            if (model == null)
+                return NotFound();
+
+            // Filled-in honeypot: a bot. Answer as if it worked and keep nothing.
+            if (!string.IsNullOrEmpty(form.Website))
+                return ReviewThanks(id, model.Slug);
+
+            if (!ModelState.IsValid)
+            {
+                model.ReviewForm = form;
+                return View(nameof(Detail), model);
+            }
+
+            _db.Reviews.Add(new Review
+            {
+                ProductId = id,
+                AuthorName = form.AuthorName.Trim(),
+                Rating = form.Rating,
+                Title = string.IsNullOrWhiteSpace(form.Title) ? null : form.Title.Trim(),
+                Body = form.Body.Trim(),
+                Status = ReviewStatus.Pending,
+                CreatedAt = DateTime.UtcNow,
+            });
+            await _db.SaveChangesAsync(ct);
+            _logger.LogInformation("New review for product {ProductId} awaiting moderation", id);
+            return ReviewThanks(id, model.Slug);
+        }
+
+        private IActionResult ReviewThanks(int id, string slug)
+        {
+            TempData["Success"] = "Thanks for your review! It will appear here once a moderator has approved it.";
+            return RedirectToAction(nameof(Detail), null, new { id, slug }, "reviews");
+        }
+
+        // ============ PRICE ALERTS ============
+
+        [HttpPost("gadgets/{id:int}/alerts")]
+        [EnableRateLimiting(PublicForms.RateLimitPolicy)]
+        public async Task<IActionResult> AddAlert(int id, [Bind(Prefix = "AlertForm")] PriceAlertFormModel form, CancellationToken ct)
+        {
+            if (!_alerts.Enabled)
+                return NotFound();
+
+            var model = await LoadDetailAsync(id, includeUnpublished: false, ct);
+            if (model == null)
+                return NotFound();
+
+            var best = model.BestOffer?.Price;
+            if (ModelState.IsValid && best.HasValue && form.TargetPrice >= best)
+                ModelState.AddModelError("AlertForm.TargetPrice", $"It's already {_prices.Format(best.Value)} or less. Choose a lower price.");
+
+            if (!ModelState.IsValid)
+            {
+                model.AlertForm = form;
+                return View(nameof(Detail), model);
+            }
+
+            var result = await _alerts.RequestAsync(model.Product, best, form.Email, Math.Round(form.TargetPrice, 2), ct);
+            if (result == AlertRequestResult.SendFailed)
+                TempData["Error"] = "We couldn't send the confirmation email just now. Please try again later.";
+            else
+                TempData["Success"] = $"Almost done: we've emailed a confirmation link to {form.Email.Trim()}. The alert starts once you click it.";
+
+            return RedirectToAction(nameof(Detail), null, new { id, slug = model.Slug }, "price-alert");
+        }
+
+        private async Task<GadgetDetailViewModel?> LoadDetailAsync(int id, bool includeUnpublished, CancellationToken ct)
+        {
+            var model = await _catalog.GetDetailAsync(id, CompareList.Read(Request), includeUnpublished, ct);
+            if (model == null)
+                return null;
+
+            model.AlertsEnabled = _alerts.Enabled && model.Product.IsPublished;
+            if (model.BestOffer is { } best)
+            {
+                // Suggest about 5% below today's best price, rounded down to a tidy number.
+                var target = best.Price * 0.95m;
+                var step = target >= 1000 ? 100m : 1m;
+                model.AlertForm.TargetPrice = Math.Max(1, Math.Floor(target / step) * step);
+            }
+            return model;
         }
 
         /// <summary>

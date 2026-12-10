@@ -1,16 +1,52 @@
-﻿@{
+﻿@inject IOptions<PriceAlertOptions> AlertConfig
+@inject DataRetentionService Retention
+@{
     ViewData["Title"] = "Privacy";
     var site = SiteConfig.Value.Name;
+    var contact = SiteConfig.Value.ContactEmail;
+    string Days(int n) => n == 1 ? "1 day" : $"{n} days";
 }
 <article class="prose page-card">
     <h1 class="h3 mb-4">Privacy and affiliate disclosure</h1>
 
-    <h2 class="h5">What we store</h2>
-    <p>@site has no visitor accounts and does not collect personal information. We set these cookies:</p>
+    <p>
+        @site has no visitor accounts. You can browse, compare and click through to stores without telling us who you are.
+        We only keep personal information when you choose to write a review or set a price alert, as described below.
+    </p>
+
+    <h2 class="h5">Reviews</h2>
+    <p>
+        When you write a review we store the name you enter, your rating, the title and the text, and when you sent it.
+        We don't ask for your email address. A moderator reads each review first: approved reviews are shown on the
+        gadget's page with the name you gave, and rejected reviews are deleted @Days(Retention.RejectedReviewDays) after they're rejected.
+    </p>
+
+    <h2 class="h5">Price-drop alerts</h2>
+    <p>
+        When you set a price alert we store your email address, the gadget and your target price. We use the address
+        only to send the confirmation email and, once you've confirmed, the one alert email. We never share it, sell it
+        or send you anything else. Every email has a link to cancel the alert.
+    </p>
+    <ul>
+        <li>If you don't confirm, the alert and your address are deleted after @Days(Retention.UnconfirmedAlertDays).</li>
+        <li>Once the alert has been sent or cancelled, it and your address are deleted after @Days(Retention.EndedAlertDays).</li>
+        <li>To limit misuse of the form, one email address can request at most @AlertConfig.Value.MaxNewPerEmailPerDay alerts a day.</li>
+    </ul>
+
+    <h2 class="h5">Security and server logs</h2>
+    <p>
+        To stop spam and password guessing, the site briefly uses your IP address to limit how often forms can be sent.
+        Failed sign-ins to the admin panel are logged with the IP address they came from. Our hosting provider may also
+        keep standard web server logs.
+    </p>
+
+    <h2 class="h5">Cookies</h2>
+    <p>We set these cookies:</p>
     <ul>
         <li><strong>@CompareList.CookieName</strong>: the gadgets you added to Compare (up to @CompareList.MaxItems product numbers), kept for 30 days.</li>
         <li><strong>shoppky_af</strong>: a security token that protects forms on this site from cross-site request forgery.</li>
         <li><strong>.AspNetCore.Mvc.CookieTempDataProvider</strong>: a short-lived cookie that carries a one-time message (such as "Added to compare") to the next page.</li>
+        <li><strong>shoppky_admin</strong>: keeps site administrators signed in. Visitors never get it.</li>
     </ul>
     <p>These cookies are needed for the site to work and are not used for advertising or tracking.</p>
 
@@ -31,4 +67,20 @@
         Prices and stock are checked periodically and can change at any time. The price on the store's website at the
         time of purchase is the one that applies.
     </p>
+
+    <h2 class="h5">Removing your information</h2>
+    @if (!string.IsNullOrWhiteSpace(contact))
+    {
+        <p>
+            To have a review or price alert removed sooner, or to ask what we hold about you, email
+            <a href="mailto:@contact">@contact</a>. Tell us the gadget and the name or address you used.
+        </p>
+    }
+    else
+    {
+        <p>
+            You can cancel a price alert at any time with the link in its email. To have a review removed, contact the
+            site owner and tell us the gadget and the name you used.
+        </p>
+    }
 </article>

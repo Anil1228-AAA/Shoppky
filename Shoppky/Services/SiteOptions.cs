@@ -16,6 +16,9 @@ namespace Shoppky.Services
 
         /// <summary>Public base URL (e.g. https://shoppky.example). Used for canonical links and the sitemap. Falls back to the request host.</summary>
         public string? BaseUrl { get; set; }
+
+        /// <summary>Address visitors can write to, e.g. to have their review or alert removed. Shown on the privacy page.</summary>
+        public string? ContactEmail { get; set; }
     }
 
     /// <summary>Formats prices in the site's currency. Injected into views as <c>Prices</c>.</summary>

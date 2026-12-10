@@ -22,6 +22,8 @@ namespace Shoppky.ViewModels
         public int TotalOffers { get; init; }
         public int ActiveStores { get; init; }
         public int TotalClicks { get; init; }
+        public int PendingReviews { get; init; }
+        public int ActiveAlerts { get; init; }
 
         /// <summary>Published gadgets with no in-stock offer: visitors can't buy them anywhere.</summary>
         public IReadOnlyList<Product> WithoutOffers { get; init; } = Array.Empty<Product>();
@@ -51,13 +53,13 @@ namespace Shoppky.ViewModels
         [StringLength(20000)]
         public string? Description { get; set; }
 
-        [Display(Name = "Image URL"), StringLength(2048), HttpUrl]
+        [Display(Name = "Image URL"), StringLength(2048), ImageLocation]
         public string? ImageUrl { get; set; }
 
-        [Range(0, 5)]
+        [Display(Name = "Store rating"), Range(0, 5)]
         public decimal Rating { get; set; }
 
-        [Display(Name = "Review count"), Range(0, int.MaxValue)]
+        [Display(Name = "Store review count"), Range(0, int.MaxValue)]
         public int ReviewCount { get; set; }
 
         [Display(Name = "Published")]
@@ -158,6 +160,20 @@ namespace Shoppky.ViewModels
     {
         public IReadOnlyList<StoreListItem> Stores { get; init; } = Array.Empty<StoreListItem>();
         public StoreEditModel NewStore { get; init; } = new();
+    }
+
+    public class AdminReviewsViewModel
+    {
+        public ReviewStatus Status { get; init; }
+        public PagedResult<Review> Reviews { get; init; } = new();
+        public IReadOnlyDictionary<ReviewStatus, int> Counts { get; init; } = new Dictionary<ReviewStatus, int>();
+        public int CountOf(ReviewStatus status) => Counts.TryGetValue(status, out var n) ? n : 0;
+    }
+
+    public class PriceImportViewModel
+    {
+        public OfferImportResult? Result { get; init; }
+        public string? FileName { get; init; }
     }
 
     public class AdminUserCreateModel

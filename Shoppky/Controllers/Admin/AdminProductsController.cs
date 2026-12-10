@@ -12,12 +12,17 @@ namespace Shoppky.Controllers.Admin
     {
         private const int PageSize = 20;
 
+        /// <summary>Whole-request cap for the gadget form (image plus text fields). The image itself is limited by Uploads:MaxImageBytes.</summary>
+        private const long FormRequestLimit = 12 * 1024 * 1024;
+
         private readonly ShoppkyDbContext _db;
+        private readonly ImageStore _images;
         private readonly ILogger<AdminProductsController> _logger;
 
-        public AdminProductsController(ShoppkyDbContext db, ILogger<AdminProductsController> logger)
+        public AdminProductsController(ShoppkyDbContext db, ImageStore images, ILogger<AdminProductsController> logger)
         {
             _db = db;
+            _images = images;
             _logger = logger;
         }
 
@@ -69,10 +74,11 @@ namespace Shoppky.Controllers.Admin
             View("Edit", await BuildEditViewAsync(new ProductEditModel(), null, null, ct));
 
         [HttpPost("admin/products/new")]
-        public async Task<IActionResult> Create([Bind(Prefix = "Form")] ProductEditModel form, CancellationToken ct)
+        [RequestSizeLimit(FormRequestLimit), RequestFormLimits(MultipartBodyLengthLimit = FormRequestLimit)]
+        public async Task<IActionResult> Create([Bind(Prefix = "Form")] ProductEditModel form, IFormFile? imageFile, CancellationToken ct)
         {
             var specs = ParseSpecs(form);
-            if (!ModelState.IsValid)
+            if (!ModelState.IsValid || !await ApplyUploadAsync(form, imageFile, ct))
                 return View("Edit", await BuildEditViewAsync(form, null, null, ct));
 
             var product = new Product { CreatedAt = DateTime.UtcNow };
@@ -99,7 +105,8 @@ namespace Shoppky.Controllers.Admin
         }
 
         [HttpPost("admin/products/{id:int}")]
-        public async Task<IActionResult> Edit(int id, [Bind(Prefix = "Form")] ProductEditModel form, CancellationToken ct)
+        [RequestSizeLimit(FormRequestLimit), RequestFormLimits(MultipartBodyLengthLimit = FormRequestLimit)]
+        public async Task<IActionResult> Edit(int id, [Bind(Prefix = "Form")] ProductEditModel form, IFormFile? imageFile, CancellationToken ct)
         {
             form.Id = id;
             var product = await _db.Products.Include(p => p.Specs).FirstOrDefaultAsync(p => p.Id == id, ct);
@@ -107,13 +114,17 @@ namespace Shoppky.Controllers.Admin
                 return NotFound();
 
             var specs = ParseSpecs(form);
-            if (!ModelState.IsValid)
+            if (!ModelState.IsValid || !await ApplyUploadAsync(form, imageFile, ct))
                 return View(await BuildEditViewAsync(form, id, null, ct));
 
+            var oldImage = product.ImageUrl;
             form.ApplyTo(product);
             _db.ProductSpecs.RemoveRange(product.Specs);
             product.Specs = specs;
             await _db.SaveChangesAsync(ct);
+
+            if (oldImage != product.ImageUrl)
+                _images.Delete(oldImage); // only removes files uploaded here, never external URLs
 
             _logger.LogInformation("Admin {Actor} updated product {ProductId}", User.Identity?.Name, id);
             Success($"'{product.Name}' saved.");
@@ -127,8 +138,9 @@ namespace Shoppky.Controllers.Admin
             if (product == null)
                 return NotFound();
 
-            _db.Products.Remove(product); // specs and offers cascade
+            _db.Products.Remove(product); // specs, offers, price history, reviews and alerts cascade
             await _db.SaveChangesAsync(ct);
+            _images.Delete(product.ImageUrl);
 
             _logger.LogInformation("Admin {Actor} deleted product {ProductId} ({Name})", User.Identity?.Name, id, product.Name);
             Success($"'{product.Name}' deleted.");
@@ -232,6 +244,24 @@ namespace Shoppky.Controllers.Admin
             foreach (var error in result.Errors)
                 ModelState.AddModelError("Form.SpecsText", error);
             return result.Specs;
+        }
+
+        /// <summary>Saves an uploaded image and points the form at it. False (with a model error) when the file is rejected.</summary>
+        private async Task<bool> ApplyUploadAsync(ProductEditModel form, IFormFile? imageFile, CancellationToken ct)
+        {
+            if (imageFile == null || imageFile.Length == 0)
+                return true;
+
+            var (path, error) = await _images.SaveAsync(imageFile, ct);
+            if (error != null)
+            {
+                ModelState.AddModelError("imageFile", error);
+                return false;
+            }
+
+            _logger.LogInformation("Admin {Actor} uploaded image {Path}", User.Identity?.Name, path);
+            form.ImageUrl = path;
+            return true;
         }
 
         private void ValidateOfferPrices(OfferEditModel offer, string prefix)

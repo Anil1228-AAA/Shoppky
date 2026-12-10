@@ -24,6 +24,10 @@ builder.Configuration
 builder.Services.Configure<SiteOptions>(builder.Configuration.GetSection(SiteOptions.Section));
 builder.Services.Configure<DatabaseOptions>(builder.Configuration.GetSection(DatabaseOptions.Section));
 builder.Services.Configure<SeedAdminOptions>(builder.Configuration.GetSection(SeedAdminOptions.Section));
+builder.Services.Configure<UploadOptions>(builder.Configuration.GetSection(UploadOptions.Section));
+builder.Services.Configure<EmailOptions>(builder.Configuration.GetSection(EmailOptions.Section));
+builder.Services.Configure<PriceAlertOptions>(builder.Configuration.GetSection(PriceAlertOptions.Section));
+builder.Services.Configure<DataRetentionOptions>(builder.Configuration.GetSection(DataRetentionOptions.Section));
 
 // ---------- Data ----------
 // Database:Provider = "SqlServer" (default) or "InMemory". InMemory keeps everything in process
@@ -54,6 +58,19 @@ builder.Services.AddScoped<CatalogService>();
 builder.Services.AddScoped<DbInitializer>();
 builder.Services.AddSingleton<AdminPasswordHasher>();
 builder.Services.AddSingleton<PriceFormatter>();
+builder.Services.AddSingleton<ImageStore>();
+builder.Services.AddScoped<OfferCsv>();
+builder.Services.AddScoped<PriceAlertService>();
+builder.Services.AddHostedService<PriceAlertWorker>();
+builder.Services.AddScoped<DataRetentionService>();
+builder.Services.AddHostedService<DataRetentionWorker>();
+
+// Email: real SMTP when Email:SmtpHost is set, otherwise messages are only written to the log.
+var smtpConfigured = builder.Configuration.GetSection(EmailOptions.Section).Get<EmailOptions>()?.SmtpConfigured == true;
+if (smtpConfigured)
+    builder.Services.AddSingleton<IEmailSender, SmtpEmailSender>();
+else
+    builder.Services.AddSingleton<IEmailSender, LogEmailSender>();
 
 // ---------- Authentication (admin panel only) ----------
 builder.Services.AddAuthentication(CookieAuthenticationDefaults.AuthenticationScheme)
@@ -98,6 +115,11 @@ builder.Services.AddRateLimiter(options =>
         RateLimitPartition.GetFixedWindowLimiter(
             context.Connection.RemoteIpAddress?.ToString() ?? "unknown",
             _ => new FixedWindowRateLimiterOptions { PermitLimit = 10, Window = TimeSpan.FromMinutes(5), QueueLimit = 0 }));
+    // Reviews and price alerts: enough for a person, too few for a spam run.
+    options.AddPolicy(PublicForms.RateLimitPolicy, context =>
+        RateLimitPartition.GetFixedWindowLimiter(
+            context.Connection.RemoteIpAddress?.ToString() ?? "unknown",
+            _ => new FixedWindowRateLimiterOptions { PermitLimit = 6, Window = TimeSpan.FromMinutes(10), QueueLimit = 0 }));
 });
 
 // ---------- Health ----------
@@ -147,6 +169,15 @@ app.UseRequestLocalization(new RequestLocalizationOptions
     RequestCultureProviders = new List<IRequestCultureProvider>(),
 });
 
+// Product images uploaded in the admin panel. They live outside wwwroot (MapStaticAssets only serves
+// files that existed at build time). File names are random and never reused, so they cache forever.
+app.UseStaticFiles(new StaticFileOptions
+{
+    FileProvider = new Microsoft.Extensions.FileProviders.PhysicalFileProvider(app.Services.GetRequiredService<ImageStore>().Folder),
+    RequestPath = ImageStore.RequestPath,
+    OnPrepareResponse = ctx => ctx.Context.Response.Headers.CacheControl = "public, max-age=31536000, immutable",
+});
+
 app.UseRouting();
 app.UseRateLimiter();
 app.UseAuthentication();
@@ -157,9 +188,31 @@ app.MapHealthChecks("/healthz");
 app.MapControllers() // every action declares its own route ([HttpGet("...")])
     .WithStaticAssets();
 
+// Say where settings and data come from, so a missing appsettings.Local.json is obvious.
+var localSettings = Path.Combine(app.Environment.ContentRootPath, "appsettings.Local.json");
+if (File.Exists(localSettings))
+    app.Logger.LogInformation("Loaded device settings from {Path}", localSettings);
+else
+    app.Logger.LogWarning("No device settings file at {Path}. Copy appsettings.Local.example.json there to use SQL Server", localSettings);
+
+if (dbProvider.Equals("InMemory", StringComparison.OrdinalIgnoreCase))
+{
+    app.Logger.LogWarning("Database provider: InMemory (environment {Environment}). No SQL Server database will be created", app.Environment.EnvironmentName);
+}
+else
+{
+    var sql = new Microsoft.Data.SqlClient.SqlConnectionStringBuilder(builder.Configuration.GetConnectionString("DefaultConnection"));
+    app.Logger.LogInformation("Database provider: SqlServer, server '{Server}', database '{Database}'", sql.DataSource, sql.InitialCatalog);
+}
+
 using (var scope = app.Services.CreateScope())
 {
     await scope.ServiceProvider.GetRequiredService<DbInitializer>().InitializeAsync();
+
+    if (!scope.ServiceProvider.GetRequiredService<PriceAlertService>().Enabled)
+        app.Logger.LogWarning("Price alerts are off: they need Site:BaseUrl and, outside Development, Email:SmtpHost");
+    else if (!smtpConfigured)
+        app.Logger.LogWarning("No SMTP server configured (Email:SmtpHost): emails are written to this log instead of being sent");
 }
 
 app.Run();

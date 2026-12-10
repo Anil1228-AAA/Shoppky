@@ -1,0 +1,50 @@
+@model AlertPageViewModel
+@{
+    var a = Model.Alert;
+    var confirm = Model.Action == AlertPageAction.Confirm;
+    ViewData["Title"] = confirm ? "Confirm price alert" : "Cancel price alert";
+    ViewData["Robots"] = "noindex, nofollow";
+    var product = a.Product!;
+    var ended = a.NotifiedAt != null || a.CancelledAt != null;
+}
+<article class="page-card prose alert-page">
+    <h1 class="h3 mb-3">@ViewData["Title"]</h1>
+    <p>
+        Email me when <a asp-controller="Gadgets" asp-action="Detail" asp-route-id="@product.Id" asp-route-slug="@Slug.From(product.Name)">@product.Name</a>
+        drops to <strong>@Prices.Format(a.TargetPrice)</strong> or less.
+    </p>
+
+    @switch (Model.Result)
+    {
+        case AlertTokenResult.Done when confirm:
+        case AlertTokenResult.AlreadyDone when confirm:
+            <div class="alert alert-success" role="status">Your alert is on. We'll email you once, when the best price reaches your target.</div>
+            break;
+        case AlertTokenResult.Done:
+        case AlertTokenResult.AlreadyDone:
+            <div class="alert alert-success" role="status">The alert is cancelled. You won't get any more emails about it.</div>
+            break;
+        case AlertTokenResult.Expired:
+            <div class="alert alert-warning" role="status">This link has expired. Set a new alert on the gadget's page.</div>
+            break;
+        case AlertTokenResult.Ended:
+            <div class="alert alert-secondary" role="status">This alert has already ended. Set a new one on the gadget's page.</div>
+            break;
+        default:
+            if (confirm && a.IsActive)
+            {
+                <div class="alert alert-success" role="status">This alert is already on.</div>
+            }
+            else if (ended)
+            {
+                <div class="alert alert-secondary" role="status">This alert has already ended.</div>
+            }
+            else
+            {
+                <form method="post" asp-action="@(confirm ? "ConfirmPost" : "CancelPost")" asp-route-token="@Model.Token">
+                    <button type="submit" class="btn @(confirm ? "btn-primary" : "btn-outline-danger")">@(confirm ? "Confirm alert" : "Cancel alert")</button>
+                </form>
+            }
+            break;
+    }
+</article>

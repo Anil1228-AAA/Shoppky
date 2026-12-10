@@ -1,0 +1,155 @@
+@model PriceHistoryViewModel
+@using System.Globalization
+@{
+    // Server-rendered step chart of the daily best price. Layout: the outer <svg> works in real pixels
+    // (fixed height, 100% width) so text and dots never scale; x positions are percentages. The line
+    // and area sit in an inner <svg> stretched to the plot box, with non-scaling strokes.
+    // Inline style attributes are blocked by the CSP, so everything is attributes + site.css classes.
+    var inv = CultureInfo.InvariantCulture;
+    var points = Model.Points;
+    var n = points.Count;
+
+    const double height = 230, top = 22, plotH = 168; // plot occupies y = top .. top + plotH
+    const double xMin = 1.5, xMax = 98.5;              // % of width, leaves room for the end dot
+
+    var values = points.Where(p => p.BestPrice != null).Select(p => (double)p.BestPrice!.Value).ToList();
+    double lo = values.Min(), hi = values.Max();
+    if (hi - lo < hi * 0.02) { lo -= hi * 0.05; hi += hi * 0.05; } // flat line: give it some air
+
+    // Clean tick step: 1, 2, 2.5 or 5 × 10^k, about three intervals.
+    double NiceStep(double raw)
+    {
+        var mag = Math.Pow(10, Math.Floor(Math.Log10(raw)));
+        var f = raw / mag;
+        return (f <= 1 ? 1 : f <= 2 ? 2 : f <= 2.5 ? 2.5 : f <= 5 ? 5 : 10) * mag;
+    }
+    var step = NiceStep((hi - lo) / 3);
+    var yLo = Math.Floor(lo / step) * step;
+    var yHi = Math.Ceiling(hi / step) * step;
+    if (yLo < 0) yLo = 0;
+
+    double Pct(int i) => n == 1 ? 50 : xMin + (xMax - xMin) * i / (n - 1);
+    double Y(double v) => top + (yHi - v) / (yHi - yLo) * plotH;               // outer px
+    double YIn(double v) => (yHi - v) / (yHi - yLo) * plotH;                    // inner px
+    string F(double d) => d.ToString("0.##", inv);
+
+    string Tick(double v) => v >= 10000
+        ? Prices.CurrencySymbol + (v / 1000).ToString("#,0.#", inv) + "K"
+        : Prices.CurrencySymbol + v.ToString("#,0", inv);
+
+    // Step-after path (a price holds until it changes), broken where no store had stock.
+    var line = new System.Text.StringBuilder();
+    var area = new System.Text.StringBuilder();
+    double? prevY = null;
+    double segStartX = 0;
+    for (var i = 0; i < n; i++)
+    {
+        var x = Pct(i) * 10; // inner viewBox is 1000 wide = 100%
+        if (points[i].BestPrice is not decimal v)
+        {
+            if (prevY != null) { area.Append($"V{F(plotH)}H{F(segStartX)}Z"); }
+            prevY = null;
+            continue;
+        }
+        var y = YIn((double)v);
+        if (prevY == null)
+        {
+            line.Append($"M{F(x)},{F(y)}");
+            area.Append($"M{F(x)},{F(y)}");
+            segStartX = x;
+        }
+        else
+        {
+            line.Append($"H{F(x)}V{F(y)}");
+            area.Append($"H{F(x)}V{F(y)}");
+        }
+        prevY = y;
+    }
+    if (prevY != null) { area.Append($"V{F(plotH)}H{F(segStartX)}Z"); }
+
+    var ticks = new List<double>();
+    for (var t = yLo; t <= yHi + step / 2; t += step) ticks.Add(t);
+
+    var last = points[^1];
+    var lowIndex = Model.LowestOn is { } lowDay ? points.ToList().FindIndex(p => p.Day == lowDay) : -1;
+    var showLowLabel = lowIndex >= 0 && lowIndex != n - 1 && last.BestPrice != Model.Lowest;
+
+    // Hover data: [x %, y px, date, price or null], read by site.js.
+    var hover = points.Select((p, i) => new object?[]
+    {
+        Math.Round(Pct(i), 3),
+        p.BestPrice is decimal pv ? Math.Round(Y((double)pv), 1) : null,
+        p.Day.ToString("d MMM yyyy", inv),
+        p.BestPrice is decimal pv2 ? Prices.Format(pv2) : null,
+    });
+    var hoverJson = System.Text.Json.JsonSerializer.Serialize(hover);
+
+    var summary = $"Lowest in-stock price per day from {points[0].Day.ToString("d MMM", inv)} to {last.Day.ToString("d MMM", inv)}: "
+        + $"low {Prices.Format(Model.Lowest)}, high {Prices.Format(Model.Highest)}, today {Prices.Format(last.BestPrice)}.";
+}
+<div class="price-chart" data-price-chart>
+    <svg class="price-chart-svg" width="100%" height="@F(height)" role="img" aria-label="@summary" tabindex="0" data-points="@hoverJson">
+        @* Each block is wrapped in <g>: inside Razor code, a bare <text> element means Razor's own text tag. *@
+        @foreach (var t in ticks)
+        {
+            <g>
+                <line class="chart-grid" x1="0" x2="100%" y1="@F(Math.Round(Y(t)) + 0.5)" y2="@F(Math.Round(Y(t)) + 0.5)" />
+                <text class="chart-axis" x="0" y="@F(Y(t) - 5)">@Tick(t)</text>
+            </g>
+        }
+
+        <svg x="0" y="@F(top)" width="100%" height="@F(plotH)" viewBox="0 0 1000 @F(plotH)" preserveAspectRatio="none" overflow="visible" aria-hidden="true">
+            <path class="chart-area" d="@area" />
+            <path class="chart-line" d="@line" vector-effect="non-scaling-stroke" />
+        </svg>
+
+        @if (showLowLabel)
+        {
+            var lx = Pct(lowIndex);
+            var anchor = lx < 12 ? "start" : lx > 88 ? "end" : "middle";
+            <g>
+                <circle class="chart-dot chart-dot-low" cx="@F(lx)%" cy="@F(Y((double)Model.Lowest!.Value))" r="4" />
+                <text class="chart-label" x="@F(lx)%" y="@F(Y((double)Model.Lowest!.Value) + 20)" text-anchor="@anchor">Low @Prices.Format(Model.Lowest)</text>
+            </g>
+        }
+        @if (last.BestPrice is decimal lastPrice)
+        {
+            <g>
+                <circle class="chart-dot" cx="@F(Pct(n - 1))%" cy="@F(Y((double)lastPrice))" r="4" />
+                <text class="chart-label chart-label-strong" x="100%" y="@F(Math.Max(14, Y((double)lastPrice) - 12))" text-anchor="end">@Prices.Format(lastPrice)@(showLowLabel ? "" : " · lowest")</text>
+            </g>
+        }
+
+        <text class="chart-axis" x="@F(xMin)%" y="@F(height - 6)">@points[0].Day.ToString("d MMM", inv)</text>
+        @if (n > 20)
+        {
+            <g><text class="chart-axis" x="50%" y="@F(height - 6)" text-anchor="middle">@points[n / 2].Day.ToString("d MMM", inv)</text></g>
+        }
+        <text class="chart-axis" x="@F(xMax)%" y="@F(height - 6)" text-anchor="end">Today</text>
+
+        <g class="chart-hover" aria-hidden="true">
+            <line class="chart-crosshair" x1="0" x2="0" y1="@F(top)" y2="@F(top + plotH)" />
+            <circle class="chart-dot chart-dot-focus" cx="0" cy="0" r="5" />
+        </g>
+    </svg>
+    <div class="chart-tooltip" role="status" aria-live="polite" hidden>
+        <strong class="chart-tooltip-value"></strong>
+        <span class="chart-tooltip-date"></span>
+    </div>
+</div>
+
+<details class="chart-table mt-2">
+    <summary class="small">Show price changes as a table</summary>
+    <table class="table table-sm small mt-2 mb-0">
+        <thead><tr><th scope="col">From</th><th scope="col">Best in-stock price</th></tr></thead>
+        <tbody>
+            @{ decimal? shown = -1; }
+            @foreach (var p in points)
+            {
+                if (p.BestPrice == shown) { continue; }
+                shown = p.BestPrice;
+                <tr><td>@p.Day.ToString("d MMM yyyy", inv)</td><td>@(p.BestPrice is decimal v ? Prices.Format(v) : "Out of stock everywhere")</td></tr>
+            }
+        </tbody>
+    </table>
+</details>

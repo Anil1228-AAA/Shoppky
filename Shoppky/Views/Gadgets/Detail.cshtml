@@ -5,11 +5,15 @@
     var baseUrl = SiteConfig.Value.BaseUrl?.TrimEnd('/') ?? $"{Context.Request.Scheme}://{Context.Request.Host}";
     var canonical = baseUrl + Url.Action("Detail", "Gadgets", new { id = p.Id, slug = Model.Slug });
     var placeholder = Url.Content(CategoryArt.PathFor(p.Category));
+    // Uploaded images are stored as /uploads/… paths; share cards and search engines need a full URL.
+    var absoluteImage = p.ImageUrl != null && p.ImageUrl.StartsWith('/') ? baseUrl + p.ImageUrl : p.ImageUrl;
+    var history = Model.PriceHistory;
+    var inv = System.Globalization.CultureInfo.InvariantCulture;
 
     ViewData["Title"] = p.Name;
     ViewData["Description"] = p.Summary ?? $"{p.Name}: specifications and prices from every store.";
     ViewData["Canonical"] = canonical;
-    ViewData["OgImage"] = p.ImageUrl;
+    ViewData["OgImage"] = absoluteImage;
     ViewData["CompareIds"] = Model.CompareIds;
     if (!p.IsPublished)
     {
@@ -23,14 +27,24 @@
         ["@type"] = "Product",
         ["name"] = p.Name,
         ["description"] = p.Summary ?? p.Description,
-        ["image"] = p.ImageUrl,
+        ["image"] = absoluteImage,
         ["url"] = canonical,
         ["brand"] = p.Brand == null ? null : new Dictionary<string, object> { ["@type"] = "Brand", ["name"] = p.Brand },
         ["category"] = p.Category,
     };
-    if (p.ReviewCount > 0)
+    // Only reviews written on this site go into structured data; the store rating entered by admins does not.
+    if (Model.ReviewCount > 0)
     {
-        jsonLd["aggregateRating"] = new Dictionary<string, object> { ["@type"] = "AggregateRating", ["ratingValue"] = p.Rating, ["reviewCount"] = p.ReviewCount };
+        jsonLd["aggregateRating"] = new Dictionary<string, object> { ["@type"] = "AggregateRating", ["ratingValue"] = Math.Round(Model.ReviewAverage, 1), ["reviewCount"] = Model.ReviewCount };
+        jsonLd["review"] = Model.Reviews.Take(5).Select(r => new Dictionary<string, object?>
+        {
+            ["@type"] = "Review",
+            ["author"] = new Dictionary<string, object> { ["@type"] = "Person", ["name"] = r.AuthorName },
+            ["reviewRating"] = new Dictionary<string, object> { ["@type"] = "Rating", ["ratingValue"] = r.Rating, ["bestRating"] = 5 },
+            ["name"] = r.Title,
+            ["reviewBody"] = r.Body,
+            ["datePublished"] = r.CreatedAt.ToString("yyyy-MM-dd", inv),
+        }.Where(kv => kv.Value != null).ToDictionary(kv => kv.Key, kv => kv.Value)).ToList();
     }
     if (inStock.Count > 0)
     {
@@ -77,7 +91,17 @@
             <a class="cat-tag cat-tag-inline @CategoryArt.ClassFor(p.Category)" asp-action="Index" asp-route-category="@p.Category">@p.Category</a>
         </div>
         <h1 class="detail-title">@p.Name</h1>
-        <div class="mb-3"><partial name="_Rating" model="(p.Rating, p.ReviewCount)" /></div>
+        <div class="mb-3 d-flex flex-wrap align-items-center gap-2">
+            <partial name="_Rating" model="(p.Rating, p.ReviewCount)" />
+            @if (p.ReviewCount > 0)
+            {
+                <span class="small text-muted">store ratings</span>
+            }
+            @if (Model.ReviewCount > 0)
+            {
+                <a class="small" href="#reviews">@Model.ReviewCount.ToString("N0") @(Model.ReviewCount == 1 ? "review" : "reviews") on @SiteConfig.Value.Name</a>
+            }
+        </div>
         @if (p.Summary != null)
         {
             <p class="detail-summary">@p.Summary</p>
@@ -113,6 +137,34 @@
                 <partial name="_CompareButton" model='(p.Id, Model.InCompare, "")' />
             }
         </div>
+
+        @if (Model.AlertsEnabled)
+        {
+            <form method="post" asp-action="AddAlert" asp-route-id="@p.Id" class="alert-form mt-3" id="price-alert" novalidate>
+                <h2 class="alert-form-title">Get a price-drop alert</h2>
+                <p class="small text-muted mb-2">We'll email you once when the best in-stock price reaches your target. Confirm by email to start it; cancel anytime.</p>
+                <div class="row g-2 align-items-start">
+                    <div class="col-sm-6">
+                        <label asp-for="AlertForm.Email" class="form-label small mb-1"></label>
+                        <input asp-for="AlertForm.Email" class="form-control" type="email" autocomplete="email" placeholder="you@example.com" />
+                        <span asp-validation-for="AlertForm.Email" class="text-danger small"></span>
+                    </div>
+                    <div class="col-7 col-sm-4">
+                        <label asp-for="AlertForm.TargetPrice" class="form-label small mb-1"></label>
+                        <div class="input-group">
+                            <span class="input-group-text">@Prices.CurrencySymbol</span>
+                            <input name="AlertForm.TargetPrice" id="AlertForm_TargetPrice" class="form-control" type="number" min="1" step="1" required
+                                   value="@(Model.AlertForm.TargetPrice > 0 ? Model.AlertForm.TargetPrice.ToString("0.##", inv) : null)" />
+                        </div>
+                        <span asp-validation-for="AlertForm.TargetPrice" class="text-danger small"></span>
+                    </div>
+                    <div class="col-5 col-sm-2">
+                        <span class="form-label small mb-1 d-block" aria-hidden="true">&nbsp;</span>
+                        <button type="submit" class="btn btn-outline-primary w-100">Alert me</button>
+                    </div>
+                </div>
+            </form>
+        }
     </div>
 </div>
 
@@ -179,6 +231,35 @@
     }
 </section>
 
+@if (history.HasChart)
+{
+    var since = history.Points[0].Day;
+    var fullWindow = since <= DateOnly.FromDateTime(DateTime.UtcNow).AddDays(1 - history.WindowDays);
+    var period = fullWindow ? $"in the last {history.WindowDays} days" : $"since {since.ToString("d MMM", inv)}";
+    <section class="mb-5" aria-labelledby="history-heading">
+        <h2 id="history-heading" class="section-title mb-1">Price history</h2>
+        <p class="text-muted mb-3">
+            Lowest price @period: <strong class="text-body">@Prices.Format(history.Lowest)</strong>
+            (@history.LowestOn!.Value.ToString("d MMM", inv)).
+            @if (history.Current is decimal now && history.Lowest is decimal low)
+            {
+                if (now <= low)
+                {
+                    <span>Today's best price is the lowest it has been @period.</span>
+                }
+                else
+                {
+                    <span>Today's best price is @Prices.Format(now - low) (@Math.Round((now - low) / low * 100)%) above that.</span>
+                }
+            }
+        </p>
+        <div class="table-card chart-card">
+            <partial name="_PriceChart" model="history" />
+        </div>
+        <p class="small text-muted mt-2">Lowest in-stock price across all stores at the end of each day (UTC).</p>
+    </section>
+}
+
 @if (Model.SpecGroups.Count > 0)
 {
     <section class="mb-5" aria-labelledby="specs-heading">
@@ -215,6 +296,85 @@
         }
     </section>
 }
+
+<section class="mb-5" id="reviews" aria-labelledby="reviews-heading">
+    <h2 id="reviews-heading" class="section-title mb-3">Reviews</h2>
+    <div class="row g-4">
+        <div class="col-lg-7">
+            @if (Model.ReviewCount == 0)
+            {
+                <p class="text-muted">No reviews from @SiteConfig.Value.Name visitors yet. Own one? Be the first to review it.</p>
+            }
+            else
+            {
+                <div class="review-summary mb-3">
+                    <partial name="_Rating" model="(Model.ReviewAverage, Model.ReviewCount)" />
+                    <span class="small text-muted">from @SiteConfig.Value.Name visitors</span>
+                </div>
+                @foreach (var r in Model.Reviews)
+                {
+                    <article class="review">
+                        <div class="d-flex flex-wrap align-items-baseline gap-2">
+                            <span class="stars" role="img" aria-label="@r.Rating out of 5 stars">@(new string('★', r.Rating))@(new string('☆', 5 - r.Rating))</span>
+                            @if (r.Title != null)
+                            {
+                                <h3 class="review-title">@r.Title</h3>
+                            }
+                        </div>
+                        <div class="small text-muted mb-2">@r.AuthorName · <time datetime="@r.CreatedAt.ToString("yyyy-MM-dd", inv)">@r.CreatedAt.ToString("d MMM yyyy", inv)</time></div>
+                        @foreach (var para in r.Body.Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))
+                        {
+                            <p class="mb-2">@para</p>
+                        }
+                    </article>
+                }
+                @if (Model.ReviewCount > Model.Reviews.Count)
+                {
+                    <p class="small text-muted">Showing the @Model.Reviews.Count newest of @Model.ReviewCount.ToString("N0") reviews.</p>
+                }
+            }
+        </div>
+        <div class="col-lg-5">
+            <form method="post" asp-action="AddReview" asp-route-id="@p.Id" class="review-form" novalidate>
+                <h3 class="h6 mb-3">Write a review</h3>
+                <div class="mb-2">
+                    <label asp-for="ReviewForm.Rating" class="form-label small mb-1">Your rating</label>
+                    <select asp-for="ReviewForm.Rating" class="form-select">
+                        <option value="0">Choose…</option>
+                        <option value="5">★★★★★ Excellent</option>
+                        <option value="4">★★★★☆ Good</option>
+                        <option value="3">★★★☆☆ Average</option>
+                        <option value="2">★★☆☆☆ Poor</option>
+                        <option value="1">★☆☆☆☆ Terrible</option>
+                    </select>
+                    <span asp-validation-for="ReviewForm.Rating" class="text-danger small"></span>
+                </div>
+                <div class="mb-2">
+                    <label asp-for="ReviewForm.AuthorName" class="form-label small mb-1"></label>
+                    <input asp-for="ReviewForm.AuthorName" class="form-control" autocomplete="nickname" />
+                    <div class="form-text">Shown with your review. Use a first name or nickname.</div>
+                    <span asp-validation-for="ReviewForm.AuthorName" class="text-danger small"></span>
+                </div>
+                <div class="mb-2">
+                    <label asp-for="ReviewForm.Title" class="form-label small mb-1"></label>
+                    <input asp-for="ReviewForm.Title" class="form-control" />
+                    <span asp-validation-for="ReviewForm.Title" class="text-danger small"></span>
+                </div>
+                <div class="mb-3">
+                    <label asp-for="ReviewForm.Body" class="form-label small mb-1"></label>
+                    <textarea asp-for="ReviewForm.Body" class="form-control" rows="5" maxlength="4000"></textarea>
+                    <span asp-validation-for="ReviewForm.Body" class="text-danger small"></span>
+                </div>
+                <div class="hp-field" aria-hidden="true">
+                    <label for="ReviewForm_Website">Leave this empty</label>
+                    <input id="ReviewForm_Website" name="ReviewForm.Website" type="text" tabindex="-1" autocomplete="off" />
+                </div>
+                <button type="submit" class="btn btn-primary">Submit review</button>
+                <p class="small text-muted mt-2 mb-0">Reviews appear after a moderator checks them.</p>
+            </form>
+        </div>
+    </div>
+</section>
 
 @if (Model.Related.Count > 0)
 {

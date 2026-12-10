@@ -97,6 +97,8 @@ namespace Shoppky.Controllers.Admin
                 TotalOffers = await _db.Offers.CountAsync(ct),
                 ActiveStores = await _db.Stores.CountAsync(s => s.IsActive, ct),
                 TotalClicks = await _db.Offers.SumAsync(o => o.ClickCount, ct),
+                PendingReviews = await _db.Reviews.CountAsync(r => r.Status == ReviewStatus.Pending, ct),
+                ActiveAlerts = await _db.PriceAlerts.CountAsync(a => a.ConfirmedAt != null && a.NotifiedAt == null && a.CancelledAt == null, ct),
                 WithoutOffers = await _db.Products.AsNoTracking()
                     .Where(p => p.IsPublished && !p.Offers.Any(o => o.InStock && o.Store!.IsActive))
                     .OrderBy(p => p.Name).Take(10).ToListAsync(ct),

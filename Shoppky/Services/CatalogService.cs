@@ -20,21 +20,44 @@ namespace Shoppky.Services
 
         private IQueryable<Product> Published => _db.Products.AsNoTracking().Where(p => p.IsPublished);
 
-        private static IQueryable<GadgetCard> ToCards(IQueryable<Product> products) =>
-            products.Select(p => new GadgetCard
-            {
-                Id = p.Id,
-                Name = p.Name,
-                Brand = p.Brand,
-                Category = p.Category,
-                Summary = p.Summary,
-                ImageUrl = p.ImageUrl,
-                Rating = p.Rating,
-                ReviewCount = p.ReviewCount,
-                CreatedAt = p.CreatedAt,
-                BestPrice = p.Offers.Where(o => o.InStock && o.Store!.IsActive).Min(o => (decimal?)o.Price),
-                StoreCount = p.Offers.Count(o => o.Store!.IsActive),
-            });
+        /// <summary>
+        /// Cards show one rating: the store rating entered by admins and approved reviews written on
+        /// this site, averaged together with each review counting once. Translated to SQL so the
+        /// catalog can sort and page by it.
+        /// </summary>
+        private IQueryable<GadgetCard> ToCards(IQueryable<Product> products) =>
+            products
+                .Select(p => new
+                {
+                    Product = p,
+                    SiteCount = _db.Reviews.Count(r => r.ProductId == p.Id && r.Status == ReviewStatus.Approved),
+                    SiteSum = _db.Reviews.Where(r => r.ProductId == p.Id && r.Status == ReviewStatus.Approved).Sum(r => r.Rating),
+                })
+                .Select(x => new GadgetCard
+                {
+                    Id = x.Product.Id,
+                    Name = x.Product.Name,
+                    Brand = x.Product.Brand,
+                    Category = x.Product.Category,
+                    Summary = x.Product.Summary,
+                    ImageUrl = x.Product.ImageUrl,
+                    ReviewCount = x.Product.ReviewCount + x.SiteCount,
+                    // Computed as float: in decimal, SQL Server would cast ReviewCount to Rating's
+                    // decimal(3,2) column type and overflow for counts of 10 or more.
+                    Rating = x.Product.ReviewCount + x.SiteCount == 0
+                        ? 0m
+                        : (decimal)(((double)x.Product.Rating * x.Product.ReviewCount + x.SiteSum) / (x.Product.ReviewCount + x.SiteCount)),
+                    CreatedAt = x.Product.CreatedAt,
+                    BestPrice = x.Product.Offers.Where(o => o.InStock && o.Store!.IsActive).Min(o => (decimal?)o.Price),
+                    StoreCount = x.Product.Offers.Count(o => o.Store!.IsActive),
+                });
+
+        /// <summary>The same combined rating as on cards, for products already loaded.</summary>
+        public static (decimal Rating, int Count) CombineRatings(decimal storeRating, int storeCount, int siteSum, int siteCount)
+        {
+            var count = storeCount + siteCount;
+            return count == 0 ? (0m, 0) : ((storeRating * storeCount + siteSum) / count, count);
+        }
 
         public async Task<CatalogViewModel> SearchAsync(CatalogQuery query, IReadOnlyList<int> compareIds, CancellationToken ct = default)
         {
@@ -143,6 +166,9 @@ namespace Shoppky.Services
                 .OrderByDescending(c => c.Rating).ThenByDescending(c => c.ReviewCount)
                 .Take(4).ToListAsync(ct);
 
+            var approved = _db.Reviews.AsNoTracking().Where(r => r.ProductId == id && r.Status == ReviewStatus.Approved);
+            var reviewCount = await approved.CountAsync(ct);
+
             return new GadgetDetailViewModel
             {
                 Product = product,
@@ -150,7 +176,64 @@ namespace Shoppky.Services
                 SpecGroups = GroupSpecs(product.Specs),
                 Related = related,
                 CompareIds = compareIds,
+                PriceHistory = await GetPriceHistoryAsync(product.Offers.Select(o => o.Id).ToList(), PriceHistoryDays, ct),
+                ReviewCount = reviewCount,
+                ReviewAverage = reviewCount == 0 ? 0 : (decimal)await approved.AverageAsync(r => (double)r.Rating, ct),
+                Reviews = await approved.OrderByDescending(r => r.CreatedAt).ThenByDescending(r => r.Id).Take(ReviewsShown).ToListAsync(ct),
             };
+        }
+
+        public const int PriceHistoryDays = 90;
+        public const int ReviewsShown = 20;
+
+        /// <summary>
+        /// Daily lowest in-stock price across the given offers over the last <paramref name="days"/> days,
+        /// replayed from the price history: each day takes every offer's latest state by the end of that day.
+        /// </summary>
+        public async Task<PriceHistoryViewModel> GetPriceHistoryAsync(IReadOnlyList<int> offerIds, int days, CancellationToken ct = default)
+        {
+            var today = DateOnly.FromDateTime(DateTime.UtcNow);
+            var windowStart = today.AddDays(1 - days);
+            var windowStartUtc = windowStart.ToDateTime(TimeOnly.MinValue, DateTimeKind.Utc);
+            if (offerIds.Count == 0)
+                return new PriceHistoryViewModel { WindowDays = days };
+
+            var history = _db.PriceHistory.AsNoTracking().Where(h => offerIds.Contains(h.OfferId));
+
+            // Each offer's state when the window opens, then every change inside it.
+            var lastBefore = await history.Where(h => h.RecordedAt < windowStartUtc)
+                .GroupBy(h => h.OfferId)
+                .Select(g => g.Max(h => h.RecordedAt))
+                .ToListAsync(ct);
+            var openingTime = lastBefore.Count == 0 ? (DateTime?)null : lastBefore.Min();
+
+            var events = await history
+                .Where(h => h.RecordedAt >= (openingTime ?? windowStartUtc))
+                .OrderBy(h => h.RecordedAt).ThenBy(h => h.Id)
+                .Select(h => new { h.OfferId, h.Price, h.InStock, h.RecordedAt })
+                .ToListAsync(ct);
+            if (events.Count == 0)
+                return new PriceHistoryViewModel { WindowDays = days };
+
+            var firstDay = DateOnly.FromDateTime(events[0].RecordedAt);
+            var start = firstDay < windowStart ? windowStart : firstDay;
+
+            var state = new Dictionary<int, (decimal Price, bool InStock)>();
+            var points = new List<PricePoint>();
+            var next = 0;
+            for (var day = start; day <= today; day = day.AddDays(1))
+            {
+                var dayEnd = day.AddDays(1).ToDateTime(TimeOnly.MinValue, DateTimeKind.Utc);
+                while (next < events.Count && events[next].RecordedAt < dayEnd)
+                {
+                    state[events[next].OfferId] = (events[next].Price, events[next].InStock);
+                    next++;
+                }
+                var inStock = state.Values.Where(s => s.InStock).Select(s => (decimal?)s.Price);
+                points.Add(new PricePoint(day, inStock.Min()));
+            }
+
+            return new PriceHistoryViewModel { WindowDays = days, Points = points };
         }
 
         public async Task<CompareViewModel> GetCompareAsync(IReadOnlyList<int> ids, CancellationToken ct = default)
@@ -168,9 +251,20 @@ namespace Shoppky.Services
             // Keep the order in which the visitor added them.
             var products = ids.Select(id => loaded.FirstOrDefault(p => p.Id == id)).OfType<Product>().ToList();
 
+            var siteReviews = await _db.Reviews.AsNoTracking()
+                .Where(r => ids.Contains(r.ProductId) && r.Status == ReviewStatus.Approved)
+                .GroupBy(r => r.ProductId)
+                .Select(g => new { ProductId = g.Key, Count = g.Count(), Sum = g.Sum(r => r.Rating) })
+                .ToListAsync(ct);
+
             return new CompareViewModel
             {
                 Products = products,
+                Ratings = products.Select(p =>
+                {
+                    var site = siteReviews.FirstOrDefault(s => s.ProductId == p.Id);
+                    return CombineRatings(p.Rating, p.ReviewCount, site?.Sum ?? 0, site?.Count ?? 0);
+                }).ToList(),
                 BestOffers = products.Select(p => SortOffers(p.Offers).FirstOrDefault(o => o.InStock)).ToList(),
                 Rows = BuildCompareRows(products),
             };

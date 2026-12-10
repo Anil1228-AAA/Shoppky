@@ -19,7 +19,7 @@
 
 <div class="row g-4">
     <div class="col-xl-6">
-        <form method="post" asp-action="@(Model.IsNew ? "Create" : "Edit")" asp-route-id="@(Model.IsNew ? null : f.Id)" class="card card-body">
+        <form method="post" asp-action="@(Model.IsNew ? "Create" : "Edit")" asp-route-id="@(Model.IsNew ? null : f.Id)" class="card card-body" enctype="multipart/form-data">
             <h2 class="h5 mb-3">Details</h2>
             <div asp-validation-summary="ModelOnly" class="text-danger small mb-3" role="alert"></div>
 
@@ -58,13 +58,23 @@
                 <span asp-validation-for="Form.Description" class="text-danger small"></span>
             </div>
             <div class="mb-3">
-                <label asp-for="Form.ImageUrl" class="form-label"></label>
-                <input asp-for="Form.ImageUrl" class="form-control" type="url" placeholder="https://…" />
-                <span asp-validation-for="Form.ImageUrl" class="text-danger small"></span>
+                <span class="form-label d-block">Image</span>
+                <div class="d-flex gap-3 align-items-start">
+                    <img id="image-preview" class="image-preview" src="@f.ImageUrl" alt="Current image" hidden="@(f.ImageUrl == null)" />
+                    <div class="flex-grow-1">
+                        <label for="imageFile" class="form-label small mb-1">Upload a file (JPEG, PNG or WebP)</label>
+                        <input id="imageFile" name="imageFile" class="form-control form-control-sm mb-2" type="file" accept="image/jpeg,image/png,image/webp" />
+                        @Html.ValidationMessage("imageFile", null, new { @class = "text-danger small d-block" })
+                        <label asp-for="Form.ImageUrl" class="form-label small mb-1">…or an image URL</label>
+                        <input asp-for="Form.ImageUrl" class="form-control form-control-sm" placeholder="https://…" />
+                        <div class="form-text">An uploaded file replaces the URL. Clear the URL to remove the image.</div>
+                        <span asp-validation-for="Form.ImageUrl" class="text-danger small"></span>
+                    </div>
+                </div>
             </div>
             <div class="row g-3 mb-3">
                 <div class="col-sm-6">
-                    <label asp-for="Form.Rating" class="form-label">Rating (0–5)</label>
+                    <label asp-for="Form.Rating" class="form-label">Store rating (0–5)</label>
                     <input name="Form.Rating" id="Form_Rating" class="form-control" type="number" min="0" max="5" step="0.1" value="@f.Rating.ToString("0.0#", inv)" />
                     <span asp-validation-for="Form.Rating" class="text-danger small"></span>
                 </div>
@@ -73,6 +83,7 @@
                     <input asp-for="Form.ReviewCount" class="form-control" type="number" min="0" />
                     <span asp-validation-for="Form.ReviewCount" class="text-danger small"></span>
                 </div>
+                <div class="col-12 form-text mt-1">The rating and review count shown by stores. Reviews written on this site are moderated under <a asp-controller="AdminReviews" asp-action="Index">Reviews</a>.</div>
             </div>
             <div class="mb-3 d-flex gap-4">
                 <div class="form-check">
