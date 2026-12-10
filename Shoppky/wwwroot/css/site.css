@@ -1119,3 +1119,86 @@ body.admin .navbar .nav-link.active { background: rgba(255, 255, 255, .12); }
     margin-bottom: .75rem;
 }
 .offer-new { background: #f9fafb; border-style: dashed; }
+
+/* ================================================================
+   Price history chart (Views/Shared/_PriceChart.cshtml)
+   One series: brand line 2px, 10% area wash, hairline solid grid, text in text tokens.
+   ================================================================ */
+.chart-card { padding: 1rem 1.25rem .75rem; }
+.price-chart { position: relative; }
+.price-chart-svg { display: block; overflow: visible; touch-action: pan-y; }
+.price-chart-svg:focus { outline: none; }
+.price-chart-svg:focus-visible { outline: 2px solid var(--brand); outline-offset: 4px; border-radius: 4px; }
+.price-chart text { font-size: 12px; font-family: var(--font); }
+.chart-axis { fill: var(--muted); font-variant-numeric: tabular-nums; }
+.chart-label { fill: var(--text); font-weight: 600; paint-order: stroke; stroke: #fff; stroke-width: 4px; stroke-linejoin: round; }
+.chart-label-strong { fill: var(--ink); font-weight: 700; }
+.chart-grid { stroke: var(--border); stroke-width: 1; }
+.chart-line { fill: none; stroke: var(--brand); stroke-width: 2; stroke-linejoin: round; stroke-linecap: round; }
+.chart-area { fill: var(--brand); fill-opacity: .1; stroke: none; }
+.chart-dot { fill: var(--brand); stroke: #fff; stroke-width: 2; }
+.chart-dot-low { fill: var(--ok); }
+.chart-crosshair { stroke: var(--subtle); stroke-width: 1; }
+.chart-hover { display: none; pointer-events: none; }
+.price-chart.is-active .chart-hover { display: inline; }
+.chart-tooltip {
+    position: absolute;
+    top: 0;
+    transform: translateX(-50%);
+    pointer-events: none;
+    background: var(--ink);
+    color: #fff;
+    border-radius: .5rem;
+    padding: .35rem .6rem;
+    font-size: .8rem;
+    line-height: 1.3;
+    white-space: nowrap;
+    box-shadow: var(--shadow);
+    display: flex;
+    flex-direction: column;
+}
+.chart-tooltip-value { font-size: .95rem; }
+.chart-tooltip-date { color: #cbd5e1; }
+.chart-table summary { cursor: pointer; color: var(--muted); }
+@media (forced-colors: active) {
+    .chart-line { stroke: CanvasText; }
+    .chart-dot { fill: CanvasText; }
+}
+
+/* ================================================================
+   Price alerts and reviews
+   ================================================================ */
+.alert-form {
+    background: var(--card);
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    padding: 1.1rem 1.25rem;
+    box-shadow: var(--shadow-xs);
+}
+.alert-form-title { font-size: 1rem; font-weight: 700; margin-bottom: .25rem; }
+.alert-page { max-width: 40rem; }
+
+.review-summary { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem; }
+.review {
+    background: var(--card);
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    padding: 1rem 1.25rem;
+    margin-bottom: .75rem;
+    box-shadow: var(--shadow-xs);
+}
+.review .stars { color: var(--star); letter-spacing: 1px; }
+.review-title { font-size: 1rem; font-weight: 700; margin: 0; }
+.review-form {
+    background: var(--card);
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    padding: 1.25rem;
+    box-shadow: var(--shadow-xs);
+}
+/* Honeypot: off-screen for people, still filled in by naive bots. */
+.hp-field { position: absolute; left: -10000px; width: 1px; height: 1px; overflow: hidden; }
+
+/* Admin: image upload preview and review moderation */
+.image-preview { width: 96px; height: 96px; object-fit: contain; background: #fff; border: 1px solid var(--border); border-radius: var(--radius-sm); }
+.review-admin-body { white-space: pre-line; max-width: 60ch; }

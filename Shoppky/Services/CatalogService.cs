@@ -143,6 +143,9 @@ namespace Shoppky.Services
                 .OrderByDescending(c => c.Rating).ThenByDescending(c => c.ReviewCount)
                 .Take(4).ToListAsync(ct);
 
+            var approved = _db.Reviews.AsNoTracking().Where(r => r.ProductId == id && r.Status == ReviewStatus.Approved);
+            var reviewCount = await approved.CountAsync(ct);
+
             return new GadgetDetailViewModel
             {
                 Product = product,
@@ -150,7 +153,64 @@ namespace Shoppky.Services
                 SpecGroups = GroupSpecs(product.Specs),
                 Related = related,
                 CompareIds = compareIds,
+                PriceHistory = await GetPriceHistoryAsync(product.Offers.Select(o => o.Id).ToList(), PriceHistoryDays, ct),
+                ReviewCount = reviewCount,
+                ReviewAverage = reviewCount == 0 ? 0 : (decimal)await approved.AverageAsync(r => (double)r.Rating, ct),
+                Reviews = await approved.OrderByDescending(r => r.CreatedAt).ThenByDescending(r => r.Id).Take(ReviewsShown).ToListAsync(ct),
             };
+        }
+
+        public const int PriceHistoryDays = 90;
+        public const int ReviewsShown = 20;
+
+        /// <summary>
+        /// Daily lowest in-stock price across the given offers over the last <paramref name="days"/> days,
+        /// replayed from the price history: each day takes every offer's latest state by the end of that day.
+        /// </summary>
+        public async Task<PriceHistoryViewModel> GetPriceHistoryAsync(IReadOnlyList<int> offerIds, int days, CancellationToken ct = default)
+        {
+            var today = DateOnly.FromDateTime(DateTime.UtcNow);
+            var windowStart = today.AddDays(1 - days);
+            var windowStartUtc = windowStart.ToDateTime(TimeOnly.MinValue, DateTimeKind.Utc);
+            if (offerIds.Count == 0)
+                return new PriceHistoryViewModel { WindowDays = days };
+
+            var history = _db.PriceHistory.AsNoTracking().Where(h => offerIds.Contains(h.OfferId));
+
+            // Each offer's state when the window opens, then every change inside it.
+            var lastBefore = await history.Where(h => h.RecordedAt < windowStartUtc)
+                .GroupBy(h => h.OfferId)
+                .Select(g => g.Max(h => h.RecordedAt))
+                .ToListAsync(ct);
+            var openingTime = lastBefore.Count == 0 ? (DateTime?)null : lastBefore.Min();
+
+            var events = await history
+                .Where(h => h.RecordedAt >= (openingTime ?? windowStartUtc))
+                .OrderBy(h => h.RecordedAt).ThenBy(h => h.Id)
+                .Select(h => new { h.OfferId, h.Price, h.InStock, h.RecordedAt })
+                .ToListAsync(ct);
+            if (events.Count == 0)
+                return new PriceHistoryViewModel { WindowDays = days };
+
+            var firstDay = DateOnly.FromDateTime(events[0].RecordedAt);
+            var start = firstDay < windowStart ? windowStart : firstDay;
+
+            var state = new Dictionary<int, (decimal Price, bool InStock)>();
+            var points = new List<PricePoint>();
+            var next = 0;
+            for (var day = start; day <= today; day = day.AddDays(1))
+            {
+                var dayEnd = day.AddDays(1).ToDateTime(TimeOnly.MinValue, DateTimeKind.Utc);
+                while (next < events.Count && events[next].RecordedAt < dayEnd)
+                {
+                    state[events[next].OfferId] = (events[next].Price, events[next].InStock);
+                    next++;
+                }
+                var inStock = state.Values.Where(s => s.InStock).Select(s => (decimal?)s.Price);
+                points.Add(new PricePoint(day, inStock.Min()));
+            }
+
+            return new PriceHistoryViewModel { WindowDays = days, Points = points };
         }
 
         public async Task<CompareViewModel> GetCompareAsync(IReadOnlyList<int> ids, CancellationToken ct = default)

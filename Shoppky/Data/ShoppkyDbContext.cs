@@ -15,9 +15,51 @@ namespace Shoppky.Data
         public DbSet<Store> Stores => Set<Store>();
         public DbSet<Offer> Offers => Set<Offer>();
         public DbSet<AdminUser> AdminUsers => Set<AdminUser>();
+        public DbSet<PriceHistoryEntry> PriceHistory => Set<PriceHistoryEntry>();
+        public DbSet<Review> Reviews => Set<Review>();
+        public DbSet<PriceAlert> PriceAlerts => Set<PriceAlert>();
 
         /// <summary>Keys for cookie/antiforgery encryption, shared by every app instance.</summary>
         public DbSet<DataProtectionKey> DataProtectionKeys => Set<DataProtectionKey>();
+
+        public override int SaveChanges(bool acceptAllChangesOnSuccess)
+        {
+            RecordPriceHistory();
+            return base.SaveChanges(acceptAllChangesOnSuccess);
+        }
+
+        public override Task<int> SaveChangesAsync(bool acceptAllChangesOnSuccess, CancellationToken cancellationToken = default)
+        {
+            RecordPriceHistory();
+            return base.SaveChangesAsync(acceptAllChangesOnSuccess, cancellationToken);
+        }
+
+        /// <summary>
+        /// Adds a price-history row for every offer that is new or whose price or stock changed,
+        /// so history is kept however the offer was edited (admin form, CSV import, seeding).
+        /// Bulk ExecuteUpdate calls bypass this; they must not change Price or InStock.
+        /// </summary>
+        private void RecordPriceHistory()
+        {
+            var now = DateTime.UtcNow;
+            foreach (var entry in ChangeTracker.Entries<Offer>().ToList())
+            {
+                var changed = entry.State == EntityState.Added
+                    || (entry.State == EntityState.Modified
+                        && (!Equals(entry.OriginalValues[nameof(Offer.Price)], entry.CurrentValues[nameof(Offer.Price)])
+                            || !Equals(entry.OriginalValues[nameof(Offer.InStock)], entry.CurrentValues[nameof(Offer.InStock)])));
+                if (!changed)
+                    continue;
+
+                PriceHistory.Add(new PriceHistoryEntry
+                {
+                    Offer = entry.Entity,
+                    Price = entry.Entity.Price,
+                    InStock = entry.Entity.InStock,
+                    RecordedAt = now,
+                });
+            }
+        }
 
         protected override void OnModelCreating(ModelBuilder modelBuilder)
         {
@@ -64,6 +106,34 @@ namespace Shoppky.Data
                 b.Property(o => o.OriginalPrice).HasPrecision(18, 2);
                 b.Property(o => o.Url).HasMaxLength(2048).IsRequired();
                 b.HasIndex(o => new { o.ProductId, o.StoreId }).IsUnique();
+            });
+
+            modelBuilder.Entity<PriceHistoryEntry>(b =>
+            {
+                b.Property(h => h.Price).HasPrecision(18, 2);
+                b.HasIndex(h => new { h.OfferId, h.RecordedAt });
+                b.HasOne(h => h.Offer).WithMany().HasForeignKey(h => h.OfferId).OnDelete(DeleteBehavior.Cascade);
+            });
+
+            modelBuilder.Entity<Review>(b =>
+            {
+                b.Property(r => r.AuthorName).HasMaxLength(100).IsRequired();
+                b.Property(r => r.Title).HasMaxLength(150);
+                b.Property(r => r.Body).HasMaxLength(4000).IsRequired();
+                b.HasIndex(r => new { r.ProductId, r.Status, r.CreatedAt });
+                b.HasIndex(r => new { r.Status, r.CreatedAt });
+                b.HasOne(r => r.Product).WithMany().HasForeignKey(r => r.ProductId).OnDelete(DeleteBehavior.Cascade);
+            });
+
+            modelBuilder.Entity<PriceAlert>(b =>
+            {
+                b.Property(a => a.Email).HasMaxLength(256).IsRequired();
+                b.Property(a => a.TargetPrice).HasPrecision(18, 2);
+                b.Property(a => a.Token).HasMaxLength(64).IsRequired();
+                b.HasIndex(a => a.Token).IsUnique();
+                b.HasIndex(a => new { a.Email, a.ProductId });
+                b.HasIndex(a => new { a.ConfirmedAt, a.NotifiedAt, a.CancelledAt });
+                b.HasOne(a => a.Product).WithMany().HasForeignKey(a => a.ProductId).OnDelete(DeleteBehavior.Cascade);
             });
 
             modelBuilder.Entity<AdminUser>(b =>

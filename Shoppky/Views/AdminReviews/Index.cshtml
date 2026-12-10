@@ -1,0 +1,93 @@
+@model AdminReviewsViewModel
+@{
+    ViewData["Title"] = "Reviews";
+    var tabs = new[] { (ReviewStatus.Pending, "Awaiting approval"), (ReviewStatus.Approved, "Approved"), (ReviewStatus.Rejected, "Rejected") };
+    var page = Model.Reviews;
+}
+<h1 class="h3 mb-3">Reviews</h1>
+
+<ul class="nav nav-tabs mb-3">
+    @foreach (var (status, label) in tabs)
+    {
+        <li class="nav-item">
+            <a class="nav-link @(status == Model.Status ? "active" : null)" aria-current="@(status == Model.Status ? "page" : null)"
+               asp-action="Index" asp-route-status="@status">@label <span class="badge text-bg-light">@Model.CountOf(status)</span></a>
+        </li>
+    }
+</ul>
+
+@if (page.Items.Count == 0)
+{
+    <div class="empty-state">
+        <p class="mb-0">@(Model.Status == ReviewStatus.Pending ? "Nothing to moderate. New reviews from visitors will show up here." : "No reviews here.")</p>
+    </div>
+}
+else
+{
+    @if (Model.Status == ReviewStatus.Pending)
+    {
+        <p class="text-muted small">Approve reviews that describe real use of the gadget. Reject spam, abuse, personal data and links.</p>
+    }
+    <div class="table-responsive">
+        <table class="table align-middle">
+            <thead>
+                <tr>
+                    <th scope="col">Gadget</th>
+                    <th scope="col">Rating</th>
+                    <th scope="col">Review</th>
+                    <th scope="col">Submitted</th>
+                    <th scope="col"><span class="visually-hidden">Actions</span></th>
+                </tr>
+            </thead>
+            <tbody>
+                @foreach (var r in page.Items)
+                {
+                    <tr>
+                        <td>
+                            <a asp-controller="Gadgets" asp-action="Detail" asp-route-id="@r.ProductId" asp-route-slug="@Slug.From(r.Product?.Name ?? "")" target="_blank">@r.Product?.Name ↗</a>
+                        </td>
+                        <td class="text-nowrap"><span class="text-warning" aria-hidden="true">@(new string('★', r.Rating))@(new string('☆', 5 - r.Rating))</span><span class="visually-hidden">@r.Rating out of 5</span></td>
+                        <td>
+                            @if (r.Title != null)
+                            {
+                                <div class="fw-semibold">@r.Title</div>
+                            }
+                            <div class="review-admin-body small">@r.Body</div>
+                            <div class="small text-muted mt-1">by @r.AuthorName</div>
+                        </td>
+                        <td class="small text-muted text-nowrap">@r.CreatedAt.ToString("d MMM yyyy HH:mm")</td>
+                        <td class="text-end text-nowrap">
+                            <form method="post" class="d-inline-flex gap-1">
+                                <input type="hidden" name="returnStatus" value="@Model.Status" />
+                                @if (r.Status != ReviewStatus.Approved)
+                                {
+                                    <button type="submit" class="btn btn-sm btn-success" formaction="@Url.Action("Approve", new { id = r.Id })">Approve</button>
+                                }
+                                @if (r.Status != ReviewStatus.Rejected)
+                                {
+                                    <button type="submit" class="btn btn-sm btn-outline-secondary" formaction="@Url.Action("Reject", new { id = r.Id })">Reject</button>
+                                }
+                                <button type="submit" class="btn btn-sm btn-outline-danger" formaction="@Url.Action("Delete", new { id = r.Id })"
+                                        data-confirm="Delete this review permanently?">Delete</button>
+                            </form>
+                        </td>
+                    </tr>
+                }
+            </tbody>
+        </table>
+    </div>
+
+    @if (page.TotalPages > 1)
+    {
+        <nav aria-label="Review pages">
+            <ul class="pagination">
+                @for (var i = 1; i <= page.TotalPages; i++)
+                {
+                    <li class="page-item @(i == page.Page ? "active" : null)">
+                        <a class="page-link" asp-action="Index" asp-route-status="@Model.Status" asp-route-page="@i">@i</a>
+                    </li>
+                }
+            </ul>
+        </nav>
+    }
+}

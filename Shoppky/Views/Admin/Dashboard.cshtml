@@ -12,6 +12,22 @@
     <div class="col d-flex align-items-center"><a class="btn btn-primary w-100" asp-controller="AdminProducts" asp-action="Create">+ Add gadget</a></div>
 </div>
 
+<div class="row row-cols-1 row-cols-md-3 g-3 mb-4">
+    <div class="col">
+        <a class="stat d-block text-decoration-none" asp-controller="AdminReviews" asp-action="Index">
+            <div class="stat-value">@Model.PendingReviews</div>
+            <div class="stat-label">Reviews awaiting approval →</div>
+        </a>
+    </div>
+    <div class="col"><div class="stat"><div class="stat-value">@Model.ActiveAlerts</div><div class="stat-label">Active price alerts</div></div></div>
+    <div class="col">
+        <a class="stat d-block text-decoration-none" asp-controller="AdminPrices" asp-action="Index">
+            <div class="stat-value fs-5 pt-2">Update prices in bulk</div>
+            <div class="stat-label">Export and import CSV →</div>
+        </a>
+    </div>
+</div>
+
 <div class="row g-4">
     <div class="col-lg-4">
         <div class="card h-100">

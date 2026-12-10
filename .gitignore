@@ -6,6 +6,9 @@
 # Per-device settings (connection string, admin password): never commit
 appsettings.Local.json
 
+# Product images uploaded in the admin panel (runtime data, not source)
+App_Data/
+
 # User-specific files
 *.rsuser
 *.suo

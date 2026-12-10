@@ -4,6 +4,9 @@ A gadget price-comparison site (ASP.NET Core MVC, .NET 10). Visitors browse gadg
 specs side by side, and click through to stores. Admins manage gadgets, store offers, stores
 and admin accounts.
 
+**Setting up on another computer?** Follow [SETUP.md](SETUP.md): prerequisites, LocalDB,
+per-device settings, and a checklist for every feature.
+
 ## Run it locally (no database needed)
 
 The `Development` environment uses an **in-memory database** with sample data
@@ -51,6 +54,13 @@ dotnet run --launch-profile http
 - [ ] Offers on a gadget: add (validation for store, price, MRP ≥ price, URL), update, remove
 - [ ] Stores: add, rename, deactivate; deleting a store that still has offers is refused
 - [ ] Admins: add a new admin, deactivate / reactivate, change your own password
+- [ ] Gadget image: upload a JPEG/PNG/WebP file; a non-image file is refused
+- [ ] Bulk prices: download the CSV, edit prices, import; a bad row imports nothing and names the line
+- [ ] Reviews: a visitor review stays hidden until approved under **Reviews**
+
+**New features on the public site**
+- [ ] Gadget page: price history chart (hover or arrow keys) and "Show price changes as a table"
+- [ ] Price-drop alert: in Development the confirmation and alert emails are printed in the console
 - [ ] Sign out; `/admin` then redirects to the login page
 
 ## Using SQL Server

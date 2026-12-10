@@ -51,7 +51,72 @@ namespace Shoppky.Data
                 db.Products.Add(product);
             }
 
+            await db.SaveChangesAsync(ct); // also records today's price for every offer
+
+            AddDemoPriceHistory(db);
+            AddDemoReviews(db);
             await db.SaveChangesAsync(ct);
+        }
+
+        /// <summary>
+        /// Made-up earlier prices (somewhat higher than today's, drifting down) so the price-history
+        /// chart has something to show in a fresh demo database. Deterministic per offer.
+        /// </summary>
+        private static void AddDemoPriceHistory(ShoppkyDbContext db)
+        {
+            var offers = db.ChangeTracker.Entries<Offer>().Select(e => e.Entity).ToList();
+            var daysAgo = new[] { 88, 74, 61, 47, 33, 21, 9 };
+            foreach (var offer in offers)
+            {
+                var random = new Random(offer.Id * 7919);
+                for (var i = 0; i < daysAgo.Length; i++)
+                {
+                    // From up to ~14% above today's price at the start to ~0–4% near the end.
+                    var premium = (decimal)(random.NextDouble() * 0.04 + 0.10 * (daysAgo.Length - 1 - i) / (daysAgo.Length - 1));
+                    var price = offer.Price >= 1000
+                        ? Math.Round(offer.Price * (1 + premium) / 100) * 100 - 1
+                        : Math.Round(offer.Price * (1 + premium));
+                    db.PriceHistory.Add(new PriceHistoryEntry
+                    {
+                        OfferId = offer.Id,
+                        Price = Math.Max(price, offer.Price),
+                        InStock = offer.InStock || i < daysAgo.Length - 2,
+                        RecordedAt = DateTime.UtcNow.Date.AddDays(-daysAgo[i]).AddHours(6),
+                    });
+                }
+            }
+        }
+
+        /// <summary>A few approved sample reviews, marked as samples, for the demo database.</summary>
+        private static void AddDemoReviews(ShoppkyDbContext db)
+        {
+            var products = db.ChangeTracker.Entries<Product>().Select(e => e.Entity).ToList();
+            var samples = new (string Product, string Author, int Rating, string Title, string Body)[]
+            {
+                ("Sony WH-1000XM5", "Sample reviewer", 5, "Sample review: great on flights",
+                    "This is a sample review for the demo site. Noise cancelling is excellent and the battery easily lasts a long trip."),
+                ("Sony WH-1000XM5", "Sample reviewer", 4, "Sample review: comfortable, but no folding",
+                    "This is a sample review for the demo site. Very comfortable for hours, though the case is bulky because they don't fold."),
+                ("Samsung Galaxy S24", "Sample reviewer", 4, "Sample review: compact and fast",
+                    "This is a sample review for the demo site. Great size for one hand; battery gets through a normal day."),
+            };
+            foreach (var s in samples)
+            {
+                var product = products.FirstOrDefault(p => p.Name == s.Product);
+                if (product == null)
+                    continue;
+                db.Reviews.Add(new Review
+                {
+                    ProductId = product.Id,
+                    AuthorName = s.Author,
+                    Rating = s.Rating,
+                    Title = s.Title,
+                    Body = s.Body,
+                    Status = ReviewStatus.Approved,
+                    CreatedAt = DateTime.UtcNow.AddDays(-3),
+                    ModeratedAt = DateTime.UtcNow.AddDays(-2),
+                });
+            }
         }
 
         private static async Task<Dictionary<string, Store>> EnsureStoresAsync(ShoppkyDbContext db, CancellationToken ct)
